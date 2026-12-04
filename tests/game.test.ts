@@ -8,9 +8,11 @@ import {
   createGameState,
   createHazards,
   DESTINATION_WORLD_X,
+  DESTINATION_SIGN_WORLD_X,
   dropPresent,
   DROP_OFFSET_X,
   FINAL_CRASH_SECONDS,
+  FINISH_GATE_WORLD_X,
   GROUND_Y,
   getInputState,
   INVULNERABILITY_SECONDS,
@@ -424,7 +426,7 @@ test('solid buildings use world coordinates while the camera scrolls', () => {
     assert.equal(events[0].hazard, 'building')
   }
   assert.equal(game.hearts, MAX_HEARTS - 1)
-  assert.match(game.feedback, /Building collision/)
+  assert.equal(game.feedback, 'SLEIGH TROUBLE!')
 })
 
 test('buildings stay solid and can be hit again after separation and recovery', () => {
@@ -554,7 +556,7 @@ test('successful deliveries award grade-based points only at the destination', (
   })
   assert.equal(game.levelComplete, false)
   assert.equal(game.presents.length, 0)
-  assert.match(game.feedback, /Perfect/)
+  assert.equal(game.feedback, 'PERFECT DROP! +150')
 })
 
 test('ordinary successful deliveries award 100 points', () => {
@@ -583,7 +585,20 @@ test('assisted delivery scores lower and misses do not score', () => {
   const missed = updateGame(game, 0.02)
   assert.deepEqual(missed, [{ type: 'miss' }])
   assert.equal(game.score, 50)
-  assert.match(game.feedback, /Missed/)
+  assert.match(game.feedback, /MISSED/)
+})
+
+test('ordinary building rooftops never award MO delivery points, including after restart', () => {
+  for (const game of [createGameState(), createGameState()]) {
+    for (const building of STREET_BUILDINGS) {
+      game.presents.push(atRoof(building.worldX))
+      const events = updateGame(game, 0.02)
+      assert.deepEqual(events.filter((event) => event.type === 'delivery'), [])
+    }
+    assert.equal(game.score, 0)
+    assert.equal(game.deliveries, 0)
+    assert.ok(game.effects.every((effect) => effect.type !== 'delivery'))
+  }
 })
 
 test('bird hits remove a heart once and grant 1.5 seconds of invulnerability', () => {
@@ -831,8 +846,57 @@ test('hazards are deterministic and spaced to avoid stacked collisions', () => {
     new Set(['cloud', 'bird', 'rooftop', 'building', 'tree', 'chimney']),
   )
   assert.equal(airborne[1]!.worldX - airborne[0]!.worldX, 520)
-  assert.equal(airborne.at(-1)!.worldX - airborne.at(-2)!.worldX, 450)
-  assert.ok(first.at(-1)!.worldX < DESTINATION_WORLD_X - 200)
+  assert.ok(airborne.filter((hazard) => hazard.worldX > CAMERA_SPEED * 65 + 700).length >= 3)
+  assert.ok(airborne.at(-1)!.worldX < DESTINATION_WORLD_X - 1000)
+})
+
+test('struck trees stay solid, animate once during invulnerability, and recover', () => {
+  const game = createGameState()
+  const tree = makeHazard('tree', 300, GROUND_Y)
+  game.hazards = [tree]
+  game.player.x = 275
+  game.player.y = GROUND_Y - 70
+  const events = updateGame(game, 0.1, { ...idle, right: true })
+  assert.equal(events.filter((event) => event.type === 'hit').length, 1)
+  assert.equal(tree.triggered, false)
+  assert.ok(tree.treeImpact)
+  const remaining = tree.treeImpact.remaining
+  updateGame(game, 0.3, { ...idle, right: true })
+  assert.equal(game.hearts, MAX_HEARTS - 1)
+  assert.ok(tree.treeImpact && tree.treeImpact.remaining < remaining)
+  assert.equal(game.hazards.includes(tree), true)
+  updateGame(game, 0.8)
+  assert.equal(tree.treeImpact, undefined)
+  assert.equal(collidesWithHazard(tree.worldX, GROUND_Y - 70, tree, GROUND_Y), true)
+})
+
+test('tree impact animation is paused and does not trigger on an invulnerable hit', () => {
+  const game = createGameState()
+  const tree = makeHazard('tree', game.player.x - 5, GROUND_Y)
+  game.player.y = GROUND_Y - 70
+  game.player.invulnerableSeconds = 1
+  game.hazards = [tree]
+  updateGame(game, 0.02)
+  assert.equal(game.hearts, MAX_HEARTS)
+  assert.equal(tree.treeImpact, undefined)
+
+  game.player.y = 200
+  game.player.invulnerableSeconds = 0
+  updateGame(game, 0.02)
+  game.player.x = tree.worldX - game.scroll + 5
+  game.player.y = GROUND_Y - 70
+  updateGame(game, 0.02)
+  assert.ok(tree.treeImpact)
+  setPaused(game, true)
+  const remaining = tree.treeImpact.remaining
+  updateGame(game, 1)
+  assert.equal(tree.treeImpact.remaining, remaining)
+})
+
+test('destination sign precedes the office and finish arch clears its right edge', () => {
+  assert.ok(DESTINATION_SIGN_WORLD_X < DESTINATION_WORLD_X - 200)
+  assert.ok(FINISH_GATE_WORLD_X - 100 > DESTINATION_WORLD_X + TARGET_WIDTH)
+  assert.ok(FINISH_GATE_WORLD_X + 100 <= MAX_CAMERA_X + 1000)
 })
 
 test('world progression uses the same camera distance as the London destination', () => {

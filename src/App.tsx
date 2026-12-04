@@ -30,8 +30,11 @@ function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const gameRef = useRef<GameState>(createGameState())
   const keysRef = useRef(new Set<string>())
+  const touchKeysRef = useRef(new Set<string>())
+  const joystickPointerRef = useRef<number | null>(null)
   const lastFeedbackRef = useRef('')
   const reducedMotionRef = useRef(false)
+  const [joystick, setJoystick] = useState({ x: 0, y: 0 })
   const [screen, setScreen] = useState<Screen>('title')
   const [score, setScore] = useState(0)
   const [deliveries, setDeliveries] = useState(0)
@@ -39,6 +42,29 @@ function App() {
   const [progress, setProgress] = useState(0)
   const [hearts, setHearts] = useState(MAX_HEARTS)
   const [phase, setPhase] = useState('introduction')
+
+  const clearTouch = useCallback(() => {
+    touchKeysRef.current.clear()
+    joystickPointerRef.current = null
+    setJoystick({ x: 0, y: 0 })
+  }, [])
+
+  useEffect(() => {
+    const portrait = window.matchMedia(
+      '(pointer: coarse) and (max-width: 760px) and (orientation: portrait)',
+    )
+    const pauseForPortrait = () => {
+      if (portrait.matches && screen === 'playing') {
+        setPaused(gameRef.current, true)
+        keysRef.current.clear()
+        clearTouch()
+        setScreen('paused')
+      }
+    }
+    pauseForPortrait()
+    portrait.addEventListener('change', pauseForPortrait)
+    return () => portrait.removeEventListener('change', pauseForPortrait)
+  }, [clearTouch, screen])
 
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -53,6 +79,7 @@ function App() {
   const resetGame = useCallback(() => {
     gameRef.current = createGameState()
     keysRef.current.clear()
+    clearTouch()
     lastFeedbackRef.current = ''
     setScore(0)
     setDeliveries(0)
@@ -60,7 +87,7 @@ function App() {
     setProgress(0)
     setHearts(MAX_HEARTS)
     setPhase('introduction')
-  }, [])
+  }, [clearTouch])
 
   const startGame = useCallback(() => {
     resetGame()
@@ -81,13 +108,37 @@ function App() {
     if (screen === 'playing') {
       setPaused(game, true)
       keysRef.current.clear()
+      clearTouch()
       setScreen('paused')
     } else if (screen === 'paused') {
       setPaused(game, false)
       setScreen('playing')
       canvasRef.current?.focus()
     }
-  }, [screen])
+  }, [clearTouch, screen])
+
+  const updateJoystick = (event: PointerEvent<HTMLDivElement>) => {
+    if (joystickPointerRef.current !== event.pointerId) return
+    event.preventDefault()
+    const bounds = event.currentTarget.getBoundingClientRect()
+    const radius = Math.min(bounds.width, bounds.height) * 0.4
+    const dx = (event.clientX - (bounds.left + bounds.width / 2)) / radius
+    const dy = (event.clientY - (bounds.top + bounds.height / 2)) / radius
+    const length = Math.max(1, Math.hypot(dx, dy))
+    const x = dx / length
+    const y = dy / length
+    const keys = touchKeysRef.current
+    keys.clear()
+    if (x < -0.25) keys.add('o')
+    if (x > 0.25) keys.add('p')
+    if (y < -0.25) keys.add('q')
+    if (y > 0.25) keys.add('a')
+    setJoystick({ x, y })
+  }
+
+  const endJoystick = (event: PointerEvent<HTMLDivElement>) => {
+    if (joystickPointerRef.current === event.pointerId) clearTouch()
+  }
 
   const handleCanvasPointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0 || screen !== 'playing') {
@@ -122,7 +173,8 @@ function App() {
       previousFrame = timestamp
 
       const game = gameRef.current
-      const events = updateGame(game, deltaSeconds, getInputState(keysRef.current))
+      const keys = new Set([...keysRef.current, ...touchKeysRef.current])
+      const events = updateGame(game, deltaSeconds, getInputState(keys))
       for (const event of events) {
         if (event.type === 'delivery') {
           setScore(event.score)
@@ -159,6 +211,7 @@ function App() {
       if (document.visibilityState === 'hidden') {
         setPaused(gameRef.current, true)
         keysRef.current.clear()
+        clearTouch()
         setScreen('paused')
       }
     }
@@ -167,13 +220,22 @@ function App() {
       window.cancelAnimationFrame(animationFrame)
       document.removeEventListener('visibilitychange', handleVisibilityChange)
     }
-  }, [screen])
+  }, [clearTouch, screen])
 
   useEffect(() => {
     const activeKeys = keysRef.current
     const handleKeyDown = (event: KeyboardEvent) => {
       const key = event.key.toLowerCase()
-      if (KEY_TO_DIRECTION[key] || key === ' ' || key === 'escape') {
+      const target = event.target
+      const isFormControl =
+        target instanceof HTMLElement &&
+        Boolean(target.closest('button, input, textarea, select'))
+      if (screen === 'title' && key === 'enter' && !event.repeat) {
+        event.preventDefault()
+        startGame()
+        return
+      }
+      if (KEY_TO_DIRECTION[key] || (key === ' ' && !isFormControl) || key === 'escape') {
         event.preventDefault()
       }
 
@@ -186,11 +248,7 @@ function App() {
         togglePause()
         return
       }
-      const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        target.closest('button, input, textarea, select')
-      ) {
+      if (isFormControl) {
         return
       }
       if (screen !== 'playing') {
@@ -207,7 +265,10 @@ function App() {
       activeKeys.delete(event.key.toLowerCase())
     }
 
-    const handleBlur = () => activeKeys.clear()
+    const handleBlur = () => {
+      activeKeys.clear()
+      clearTouch()
+    }
     window.addEventListener('keydown', handleKeyDown)
     window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
@@ -216,7 +277,7 @@ function App() {
       window.removeEventListener('keyup', handleKeyUp)
       window.removeEventListener('blur', handleBlur)
     }
-  }, [handleDrop, screen, startGame, togglePause])
+  }, [clearTouch, handleDrop, screen, startGame, togglePause])
 
   return (
     <main className="app-shell">
@@ -312,7 +373,7 @@ function App() {
                   <span className="eyebrow-star" aria-hidden="true">
                     ✦
                   </span>
-                  A FESTIVE LONDON ADVENTURE
+                  SANTA, WE NEED YOU!
                 </p>
                 <h1>
                   The Gift
@@ -320,20 +381,19 @@ function App() {
                   <span>of Learning</span>
                 </h1>
                 <p className="title-description">
-                  Fly Santa through London, dodge hazards and deliver a final
-                  gift to the MO rooftop.
+                  DELIVER THE GIFT OF LEARNING!
                 </p>
+              </div>
+              <div className="title-start">
                 <button
                   className="play-button"
                   type="button"
                   onClick={startGame}
                 >
                   <span aria-hidden="true">▶</span>
-                  Play game
+                  START GAME
                 </button>
-                <p className="title-footnote">
-                  A 90-second London run. One special destination.
-                </p>
+                <p>PRESS ENTER OR CLICK TO START</p>
               </div>
               <div className="title-instructions">
                 <span className="instruction-icon" aria-hidden="true">
@@ -359,9 +419,9 @@ function App() {
           {screen === 'playing' && feedback && (
             <div
               className={`delivery-feedback ${
-                feedback.startsWith('Missed')
+                feedback.startsWith('MISSED')
                   ? 'delivery-feedback--miss'
-                  : /collision|watch out|obstacle|christmas tree|final crash/i.test(
+                  : /SLEIGH TROUBLE|final crash/i.test(
                         feedback,
                       )
                     ? 'delivery-feedback--hit'
@@ -402,8 +462,8 @@ function App() {
                 </p>
                 <h2>
                   {screen === 'complete'
-                    ? 'London is glowing!'
-                    : 'Santa needs a rest'}
+                    ? 'LONDON DELIVERED!'
+                    : 'SANTA DOWN!'}
                 </h2>
                 <p>
                   {screen === 'complete'
@@ -438,57 +498,40 @@ function App() {
               <strong>GIFT</strong>
               <span>Space · Pause: Esc</span>
             </p>
-            <div
-              className="touch-controls"
-              aria-label="Touch controls"
-              onPointerLeave={() => keysRef.current.clear()}
-            >
-              <button
-                type="button"
-                aria-label="Move Santa up"
-                onPointerDown={() => keysRef.current.add('q')}
-                onPointerUp={() => keysRef.current.delete('q')}
-                onPointerCancel={() => keysRef.current.delete('q')}
-              >
-                ↑
-              </button>
-              <button
-                type="button"
-                aria-label="Drop a present"
-                onClick={handleDrop}
-              >
-                Gift
-              </button>
-              <button
-                type="button"
-                aria-label="Move Santa left"
-                onPointerDown={() => keysRef.current.add('o')}
-                onPointerUp={() => keysRef.current.delete('o')}
-                onPointerCancel={() => keysRef.current.delete('o')}
-              >
-                ←
-              </button>
-              <button
-                type="button"
-                aria-label="Move Santa down"
-                onPointerDown={() => keysRef.current.add('a')}
-                onPointerUp={() => keysRef.current.delete('a')}
-                onPointerCancel={() => keysRef.current.delete('a')}
-              >
-                ↓
-              </button>
-              <button
-                type="button"
-                aria-label="Move Santa right"
-                onPointerDown={() => keysRef.current.add('p')}
-                onPointerUp={() => keysRef.current.delete('p')}
-                onPointerCancel={() => keysRef.current.delete('p')}
-              >
-                →
-              </button>
-            </div>
           </footer>
         )}
+        {screen === 'playing' && (
+          <div className="touch-controls" aria-label="Touch controls">
+            <div
+              className="touch-joystick"
+              aria-label="Touch joystick for moving Santa"
+              onPointerDown={(event) => {
+                if (joystickPointerRef.current !== null) return
+                joystickPointerRef.current = event.pointerId
+                event.currentTarget.setPointerCapture(event.pointerId)
+                updateJoystick(event)
+              }}
+              onPointerMove={updateJoystick}
+              onPointerUp={endJoystick}
+              onPointerCancel={endJoystick}
+              onLostPointerCapture={endJoystick}
+            >
+              <span
+                className="touch-joystick__knob"
+                style={{ transform: `translate(${joystick.x * 32}px, ${joystick.y * 32}px)` }}
+              />
+            </div>
+            <button type="button" className="touch-drop" onPointerDown={(event) => {
+              event.preventDefault()
+              handleDrop()
+            }} onClick={(event) => {
+              if (event.detail === 0) handleDrop()
+            }}>
+              DROP
+            </button>
+          </div>
+        )}
+        <div className="rotate-message" role="status">ROTATE YOUR PHONE TO PLAY</div>
       </section>
 
       <p className="prototype-note">

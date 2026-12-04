@@ -22,7 +22,6 @@ export interface BuildingVariant {
   light: 'gold' | 'warm' | 'cool'
   floors: number
   columns: number
-  sign?: string
 }
 
 export interface StreetBuilding {
@@ -51,13 +50,13 @@ export interface BuildingCollisionBox {
 export const BUILDING_VARIANTS: BuildingVariant[] = [
   { width: 124, height: 112, roofline: 'gable', wall: '#293b78', roof: '#101b52', trim: '#91aee7', light: 'gold', floors: 3, columns: 3 },
   { width: 154, height: 132, roofline: 'mansard', wall: '#344272', roof: '#19254f', trim: '#d3b989', light: 'warm', floors: 4, columns: 4 },
-  { width: 132, height: 92, roofline: 'shop', wall: '#344b82', roof: '#1e2d62', trim: '#f0ce8b', light: 'gold', floors: 2, columns: 3, sign: 'WINTER' },
+  { width: 132, height: 92, roofline: 'shop', wall: '#344b82', roof: '#1e2d62', trim: '#f0ce8b', light: 'gold', floors: 2, columns: 3 },
   { width: 194, height: 100, roofline: 'sawtooth', wall: '#25386a', roof: '#17254f', trim: '#7890c7', light: 'cool', floors: 2, columns: 5 },
   { width: 144, height: 123, roofline: 'bay', wall: '#3a4475', roof: '#242a58', trim: '#d2c49e', light: 'warm', floors: 4, columns: 3 },
   { width: 126, height: 139, roofline: 'dutch', wall: '#3b4b82', roof: '#1d2b63', trim: '#a5b8e4', light: 'gold', floors: 4, columns: 3 },
   { width: 148, height: 148, roofline: 'tower', wall: '#253970', roof: '#111d4c', trim: '#8fa9dc', light: 'cool', floors: 4, columns: 3 },
   { width: 178, height: 116, roofline: 'stepped', wall: '#31457d', roof: '#192957', trim: '#a0b7df', light: 'warm', floors: 4, columns: 4 },
-  { width: 140, height: 105, roofline: 'gable', wall: '#493b6c', roof: '#20204e', trim: '#e5c27b', light: 'gold', floors: 3, columns: 3, sign: 'FIR & FROST' },
+  { width: 140, height: 105, roofline: 'gable', wall: '#493b6c', roof: '#20204e', trim: '#e5c27b', light: 'gold', floors: 3, columns: 3 },
   { width: 172, height: 132, roofline: 'dome', wall: '#344576', roof: '#1c285a', trim: '#bac8e3', light: 'cool', floors: 4, columns: 4 },
   { width: 118, height: 82, roofline: 'cottage', wall: '#33446e', roof: '#17244f', trim: '#d7e5ff', light: 'warm', floors: 2, columns: 2 },
   { width: 162, height: 128, roofline: 'art-deco', wall: '#293f76', roof: '#121e50', trim: '#e5c77d', light: 'gold', floors: 4, columns: 4 },

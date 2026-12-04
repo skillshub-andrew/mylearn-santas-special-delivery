@@ -3,9 +3,10 @@ import {
   GAME_WIDTH,
   GROUND_Y,
   BIRD_RENDER_SCALE,
+  DESTINATION_SIGN_WORLD_X,
   FINAL_CRASH_SECONDS,
+  FINISH_GATE_WORLD_X,
   getHazardY,
-  LEVEL_WORLD_LENGTH,
   PLAYER_RENDER_SCALE,
   PLAYER_CRASH_DURATION,
   ROOF_Y,
@@ -61,7 +62,6 @@ const TOWER_BRIDGE_WORLD_X = 280
 const BIG_BEN_WORLD_X = 750
 const LONDON_EYE_WORLD_X = 1230
 const START_MARKER_WORLD_X = 68
-const FINISH_GATE_WORLD_X = LEVEL_WORLD_LENGTH - GAME_WIDTH + 680
 
 export function drawGameScene(
   context: CanvasRenderingContext2D,
@@ -128,7 +128,8 @@ function drawHazards(
     if (
       hazard.triggered &&
       hazard.kind !== 'building' &&
-      hazard.kind !== 'chimney'
+      hazard.kind !== 'chimney' &&
+      hazard.kind !== 'tree'
     ) {
       continue
     }
@@ -163,34 +164,54 @@ function drawHazards(
       context.translate(x, y)
       context.rotate(reducedMotion ? 0 : (falling?.angle ?? 0))
       context.scale(BIRD_RENDER_SCALE, BIRD_RENDER_SCALE)
-      context.fillStyle = '#d7efff'
+      context.fillStyle = hazard.id % 2 === 0 ? '#a9bfd2' : '#bac9d6'
       context.strokeStyle = '#132555'
       context.lineWidth = 1.5
       context.beginPath()
-      context.moveTo(-8, -1)
-      context.quadraticCurveTo(-13, -7 - wing, -21, -6 - wing)
-      context.quadraticCurveTo(-16, 1, -6, 3)
+      context.moveTo(-8, 0)
+      context.lineTo(-23, -5)
+      context.lineTo(-20, 2)
+      context.lineTo(-24, 5)
+      context.lineTo(-7, 5)
       context.closePath()
       context.fill()
       context.stroke()
-      context.fillStyle = '#f5f5f0'
+      context.fillStyle = '#e3eaf0'
       context.beginPath()
-      context.ellipse(0, 1, 12, 5, 0, 0, Math.PI * 2)
-      context.arc(10, -2, 4, 0, Math.PI * 2)
+      context.ellipse(0, 1, 13, 7, -0.12, 0, Math.PI * 2)
       context.fill()
       context.stroke()
-      context.fillStyle = '#9ac2dc'
+      context.fillStyle = '#9eb6c5'
+      context.beginPath()
+      context.ellipse(10, -4, 5, 5, 0, 0, Math.PI * 2)
+      context.fill()
+      context.stroke()
+      context.fillStyle = '#7291a5'
+      context.beginPath()
+      context.ellipse(6, 0, 3, 5, -0.4, 0, Math.PI * 2)
+      context.fill()
+      context.fillStyle = '#b5c9d8'
       context.beginPath()
       context.moveTo(-4, 0)
-      context.quadraticCurveTo(-10, -4 - wing, -15, -3 - wing)
-      context.quadraticCurveTo(-12, 4, -3, 5)
+      context.quadraticCurveTo(-9, -9 - wing, -18, -8 - wing)
+      context.quadraticCurveTo(-17, 0, -7, 5)
+      context.quadraticCurveTo(0, 6, 2, 2)
       context.closePath()
       context.fill()
+      context.stroke()
+      context.strokeStyle = '#6e899e'
+      context.lineWidth = 1
+      context.beginPath()
+      context.moveTo(-12, -3 - wing * 0.6)
+      context.lineTo(-7, 3)
+      context.moveTo(-8, -4 - wing * 0.6)
+      context.lineTo(-3, 3)
+      context.stroke()
       context.fillStyle = '#ffd36e'
       context.beginPath()
-      context.moveTo(13, -3)
-      context.lineTo(20, -1)
-      context.lineTo(13, 1)
+      context.moveTo(14, -5)
+      context.lineTo(20, -3)
+      context.lineTo(14, -1)
       context.fill()
       context.fillStyle = '#101b52'
       context.beginPath()
@@ -207,7 +228,7 @@ function drawHazards(
       context.fillStyle = '#e6f0ff'
       context.fillRect(x - 34, y - 25, 68, 4)
     } else if (hazard.kind === 'tree') {
-      drawChristmasTree(context, x, y, hazard.id, hazard.renderScale ?? 1)
+      drawChristmasTree(context, x, y, hazard, reducedMotion)
     } else if (hazard.kind === 'chimney') {
       drawChimney(context, x, y, hazard.id, time)
     } else {
@@ -230,12 +251,20 @@ function drawChristmasTree(
   context: CanvasRenderingContext2D,
   x: number,
   baseline: number,
-  seed: number,
-  scale: number,
+  hazard: Hazard,
+  reducedMotion: boolean,
 ): void {
+  const seed = hazard.id
+  const scale = hazard.renderScale ?? 1
+  const impact = hazard.treeImpact
+  const elapsed = impact ? 1 - impact.remaining : 1
   context.save()
   context.translate(x, baseline)
   context.scale(scale, scale)
+  if (impact && !reducedMotion) {
+    const bend = impact.direction * 0.18 * Math.sin(elapsed * 16) * Math.exp(-elapsed * 4)
+    context.rotate(bend)
+  }
   const treeBase = 0
   context.fillStyle = '#79523c'
   context.fillRect(-6, treeBase - 23, 12, 23)
@@ -258,6 +287,15 @@ function drawChristmasTree(
     context.moveTo(0, treeBase + tier.tip + 3)
     context.lineTo(-tier.halfWidth + 3, treeBase + tier.base - 2)
     context.stroke()
+    context.strokeStyle = '#e5f4ff'
+    context.lineWidth = 3
+    context.lineCap = 'round'
+    context.beginPath()
+    context.moveTo(-tier.halfWidth + 4, treeBase + tier.base - 4)
+    context.quadraticCurveTo(-tier.halfWidth / 2, treeBase + tier.base - 8, -2, treeBase + tier.base - 4)
+    context.moveTo(3, treeBase + tier.base - 3)
+    context.quadraticCurveTo(tier.halfWidth / 2, treeBase + tier.base - 7, tier.halfWidth - 4, treeBase + tier.base - 4)
+    context.stroke()
   }
   for (let ornament = 0; ornament < 4; ornament += 1) {
     const ornamentY = treeBase - 42 - ornament * 17
@@ -272,6 +310,20 @@ function drawChristmasTree(
   context.shadowBlur = 7
   drawFourPointStar(context, 0, treeBase - 132, 5)
   context.restore()
+  if (impact) {
+    context.save()
+    context.fillStyle = '#f5f5f0'
+    context.globalAlpha = impact.remaining
+    for (let particle = 0; particle < 9; particle += 1) {
+      const spread = particle - 4
+      const particleX = x + spread * 4 + (reducedMotion ? 0 : impact.direction * elapsed * (10 + particle * 2))
+      const particleY = baseline - scale * (105 - particle * 6) + (reducedMotion ? 0 : elapsed * elapsed * 120)
+      context.beginPath()
+      context.arc(particleX, particleY, particle % 3 === 0 ? 4 : 1.8, 0, Math.PI * 2)
+      context.fill()
+    }
+    context.restore()
+  }
 }
 
 function drawChimney(
@@ -484,7 +536,10 @@ function drawDistantCity(
 
     context.fillStyle = '#506cc0'
     context.fillRect(x + 8, top - 5, tower.width - 16, 5)
+    context.fillStyle = 'rgba(224, 240, 255, 0.72)'
+    context.fillRect(x + 8, top - 5, tower.width - 16, 2)
     if (index % 3 === 1) {
+      context.fillStyle = '#506cc0'
       context.beginPath()
       context.moveTo(x + tower.width * 0.4, top)
       context.lineTo(x + tower.width * 0.5, top - 21)
@@ -546,28 +601,6 @@ function drawDecorativeBuilding(
     }
   }
 
-  if (building.sign) {
-    const signWidth = Math.min(building.width - 20, 104)
-    context.fillStyle = '#101943'
-    context.fillRect(x + (building.width - signWidth) / 2, top + 28, signWidth, 16)
-    context.fillStyle = building.trim
-    context.font = '700 7px Lexend, sans-serif'
-    context.textAlign = 'center'
-    context.fillText(building.sign, x + building.width / 2, top + 39)
-  }
-
-  if (seed % 3 === 0) {
-    const glowX = x + building.width * 0.5
-    context.save()
-    context.globalAlpha = 0.48 + (Math.sin(time * 2 + seed) + 1) * 0.14
-    context.shadowColor = COLORS.gold
-    context.shadowBlur = 8
-    context.fillStyle = COLORS.gold
-    context.beginPath()
-    context.arc(glowX, top + 18, 2, 0, Math.PI * 2)
-    context.fill()
-    context.restore()
-  }
 }
 
 function drawBuildingRoof(
@@ -671,7 +704,7 @@ function drawBuildingRoof(
       context.fillRect(x - 4, top + 13, width + 8, 15)
       context.beginPath()
       context.moveTo(center - width * 0.3, top + 14)
-      context.ellipse(center, top + 14, width * 0.3, 43, 0, Math.PI, 0, true)
+      context.ellipse(center, top + 14, width * 0.3, 43, 0, Math.PI, 0)
       context.closePath()
       context.fill()
       context.stroke()
@@ -903,6 +936,36 @@ function drawRouteMarkers(
     context.font = '700 11px Lexend, sans-serif'
     context.textAlign = 'center'
     context.fillText('END OF LONDON ROUTE', finishX, 376)
+  }
+
+  const signX = DESTINATION_SIGN_WORLD_X - cameraX
+  if (signX > -220 && signX < GAME_WIDTH + 220) {
+    context.save()
+    context.fillStyle = '#27377d'
+    context.fillRect(signX - 4, 420, 8, 90)
+    context.fillStyle = '#07154e'
+    context.strokeStyle = COLORS.aqua
+    context.lineWidth = 2
+    context.beginPath()
+    context.roundRect(signX - 110, 375, 220, 52, 8)
+    context.fill()
+    context.stroke()
+    context.fillStyle = COLORS.snow
+    context.font = '700 11px Lexend, sans-serif'
+    context.textAlign = 'center'
+    context.fillText('MOTABILITY OPERATIONS', signX - 16, 405)
+    context.fillStyle = COLORS.aqua
+    context.beginPath()
+    context.moveTo(signX + 68, 394)
+    context.lineTo(signX + 92, 401)
+    context.lineTo(signX + 68, 409)
+    context.lineTo(signX + 68, 405)
+    context.lineTo(signX + 53, 405)
+    context.lineTo(signX + 53, 397)
+    context.lineTo(signX + 68, 397)
+    context.closePath()
+    context.fill()
+    context.restore()
   }
 }
 
@@ -1292,7 +1355,7 @@ function drawEffect(
 
   context.save()
   context.globalAlpha = alpha
-  if (!isHit) {
+  if (isDelivery || effect.type === 'cloud') {
     context.strokeStyle = effectColor
     context.shadowColor = effectColor
     context.shadowBlur = 18
@@ -1443,6 +1506,12 @@ function drawSanta(
   context.beginPath()
   context.moveTo(-53, 29)
   context.quadraticCurveTo(-7, 37, 43, 29)
+  context.stroke()
+  context.strokeStyle = 'rgba(255, 220, 207, 0.7)'
+  context.lineWidth = 1.5
+  context.beginPath()
+  context.moveTo(-48, 16)
+  context.quadraticCurveTo(-9, 12, 31, 20)
   context.stroke()
   drawFourPointStar(context, -29, 23, 4)
   drawFourPointStar(context, 34, 24, 3)

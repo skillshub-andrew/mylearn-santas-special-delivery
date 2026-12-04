@@ -60,7 +60,8 @@
 
 .game-panel--playing,
 .game-panel--paused,
-.game-panel--complete {
+.game-panel--complete,
+.game-panel--gameover {
   position: relative;
   width: 100%;
   aspect-ratio: 25 / 14;
@@ -68,7 +69,8 @@
 
 .game-panel--playing .playfield,
 .game-panel--paused .playfield,
-.game-panel--complete .playfield {
+.game-panel--complete .playfield,
+.game-panel--gameover .playfield {
   position: absolute;
   inset: 0;
   aspect-ratio: auto;
@@ -76,7 +78,8 @@
 
 .game-panel--playing .game-hud,
 .game-panel--paused .game-hud,
-.game-panel--complete .game-hud {
+.game-panel--complete .game-hud,
+.game-panel--gameover .game-hud {
   position: absolute;
   z-index: 3;
   top: 0;
@@ -121,7 +124,7 @@
   height: 100%;
   object-fit: contain;
   outline: none;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 .game-panel:has(.game-canvas:focus-visible) .level-name strong {
@@ -150,7 +153,36 @@
 }
 
 .title-copy {
-  width: min(530px, 61%);
+  width: min(400px, 38%);
+}
+
+.title-start {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.title-start .play-button {
+  min-width: 240px;
+  min-height: 72px;
+  margin: 0;
+  font-size: 19px;
+  animation: start-glow 2.5s ease-in-out infinite;
+}
+
+.title-start p {
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-shadow: 0 2px 6px #00006c;
+}
+
+@keyframes start-glow {
+  50% { box-shadow: 0 8px 34px rgba(135, 237, 210, 0.65); }
 }
 
 .eyebrow {
@@ -227,12 +259,6 @@
 .touch-controls button:focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
-}
-
-.title-footnote {
-  margin: 11px 0 0;
-  color: rgba(255, 255, 255, 0.68);
-  font-size: 10px;
 }
 
 .title-instructions {
@@ -458,6 +484,12 @@
   box-shadow: 0 7px 24px rgba(0, 0, 30, 0.26);
   font-size: 12px;
   font-weight: 700;
+  animation: feedback-pop 180ms ease-out;
+}
+
+@keyframes feedback-pop {
+  from { transform: scale(0.9); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
 }
 
 .delivery-feedback--miss {
@@ -508,28 +540,53 @@
 
 .touch-controls {
   display: none;
-  gap: 6px;
-  margin-left: auto;
+  position: absolute;
+  z-index: 4;
+  inset: auto 16px 14px;
+  align-items: flex-end;
+  justify-content: space-between;
+  pointer-events: none;
+  user-select: none;
 }
 
-.touch-controls button {
-  min-width: 37px;
-  height: 34px;
-  border: 1px solid rgba(135, 237, 210, 0.58);
-  border-radius: 8px;
-  color: #fff;
-  background: #121964;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+.touch-joystick,
+.touch-drop {
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
-.touch-controls button:nth-child(2) {
-  padding: 0 10px;
+.touch-joystick {
+  width: 100px;
+  height: 100px;
+  display: grid;
+  place-items: center;
+  border: 2px solid rgba(135, 237, 210, 0.75);
+  border-radius: 50%;
+  background: rgba(0, 0, 55, 0.5);
+}
+
+.touch-joystick__knob {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(135, 237, 210, 0.85);
+  pointer-events: none;
+}
+
+.touch-drop {
+  width: 76px;
+  height: 76px;
+  border: 2px solid white;
+  border-radius: 50%;
   color: #00104a;
   background: #87edd2;
-  font-size: 10px;
+  font: 800 13px Lexend, sans-serif;
+}
+
+.rotate-message {
+  display: none;
 }
 
 .completion-overlay {
@@ -659,10 +716,6 @@
     );
   }
 
-  .title-copy {
-    width: min(75%, 420px);
-  }
-
   .eyebrow {
     gap: 5px;
     font-size: 8px;
@@ -690,12 +743,6 @@
     margin-top: 11px;
     padding: 0 17px;
     font-size: 12px;
-  }
-
-  .title-footnote {
-    max-width: 245px;
-    margin-top: 6px;
-    font-size: 8px;
   }
 
   .title-instructions {
@@ -842,17 +889,14 @@
     height: 24px;
   }
 
-  .touch-controls {
-    display: flex;
+  .title-start .play-button {
+    min-width: 145px;
+    min-height: 48px;
+    font-size: 13px;
   }
 
-  .touch-controls button {
-    min-width: 31px;
-    height: 30px;
-  }
-
-  .touch-controls button:nth-child(2) {
-    padding: 0 7px;
+  .title-start p {
+    font-size: 7px;
   }
 
   .delivery-feedback {
@@ -905,6 +949,11 @@
   .route-progress__track span {
     transition: none;
   }
+
+  .title-start .play-button,
+  .delivery-feedback {
+    animation: none;
+  }
 }
 
 @media (max-width: 430px) {
@@ -916,13 +965,8 @@
     font-size: 10px;
   }
 
-  .title-description,
-  .title-footnote {
+  .title-description {
     display: none;
-  }
-
-  .title-copy {
-    width: 79%;
   }
 
   .title-copy h1 {
@@ -944,5 +988,76 @@
   .game-controls p:nth-of-type(2),
   .controls-separator {
     display: none;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 600px) and (orientation: landscape) {
+  .app-shell {
+    width: calc(100vw - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)));
+    min-height: 100dvh;
+    margin-left: max(8px, env(safe-area-inset-left));
+    margin-right: max(8px, env(safe-area-inset-right));
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
+    justify-content: center;
+  }
+
+  .brand-bar,
+  .prototype-note,
+  .game-panel--playing .game-controls {
+    display: none;
+  }
+
+  .touch-controls {
+    display: flex;
+  }
+
+  .game-panel {
+    width: min(100%, calc((100dvh - 16px - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * 25 / 14));
+  }
+
+  .game-hud {
+    min-height: 36px;
+    gap: 8px;
+    padding: 0 10px;
+  }
+
+  .level-name div > span,
+  .delivery-count,
+  .restart-button span,
+  .scoreboard small {
+    display: none;
+  }
+
+  .level-name {
+    flex: 1;
+  }
+
+  .scoreboard {
+    min-width: 55px;
+    padding: 4px;
+  }
+
+  .restart-button {
+    padding: 5px 8px;
+  }
+
+  .delivery-feedback {
+    top: 40px;
+    left: 10px;
+  }
+}
+
+@media (pointer: coarse) and (max-width: 760px) and (orientation: portrait) {
+  .rotate-message {
+    position: fixed;
+    z-index: 10;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 30px;
+    color: #fff;
+    background: #00006c;
+    font-weight: 800;
+    text-align: center;
   }
 }

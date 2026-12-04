@@ -16,6 +16,8 @@ export const TARGET_SCREEN_CENTER = 600
 export const MAX_CAMERA_X =
   DESTINATION_WORLD_X + TARGET_WIDTH / 2 - TARGET_SCREEN_CENTER
 export const LEVEL_WORLD_LENGTH = MAX_CAMERA_X + GAME_WIDTH
+export const FINISH_GATE_WORLD_X = MAX_CAMERA_X + 890
+export const DESTINATION_SIGN_WORLD_X = DESTINATION_WORLD_X - 460
 export const LEVEL_DURATION_SECONDS = 90
 export const CAMERA_SPEED = MAX_CAMERA_X / LEVEL_DURATION_SECONDS
 export const MAX_HEARTS = 3
@@ -92,6 +94,7 @@ export interface Hazard {
   parentBuildingSeed?: number
   touching?: boolean
   bird?: BirdState
+  treeImpact?: { remaining: number; direction: number }
 }
 
 export type BirdState =
@@ -185,6 +188,11 @@ const HAZARD_LAYOUT: Array<
   { kind: 'cloud', worldX: 6590, y: 275, amplitude: 0, frequency: 0, phase: 19.03, collisionBoxes: CLOUD_COLLISION_BOXES },
   { kind: 'bird', worldX: 7080, y: 240, amplitude: 39, frequency: 1.7, phase: 20.76, collisionBoxes: BIRD_COLLISION_BOXES },
   { kind: 'rooftop', worldX: 7530, y: 398, amplitude: 0, frequency: 0, phase: 22.49, collisionBoxes: ROOFTOP_COLLISION_BOXES },
+  { kind: 'bird', worldX: 8020, y: 220, amplitude: 40, frequency: 1.6, phase: 24.22, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'cloud', worldX: 8510, y: 275, amplitude: 0, frequency: 0, phase: 25.95, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 9000, y: 200, amplitude: 40, frequency: 1.7, phase: 27.68, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'rooftop', worldX: 9490, y: 398, amplitude: 0, frequency: 0, phase: 29.41, collisionBoxes: ROOFTOP_COLLISION_BOXES },
+  { kind: 'bird', worldX: 9980, y: 265, amplitude: 36, frequency: 1.6, phase: 31.14, collisionBoxes: BIRD_COLLISION_BOXES },
 ]
 
 const STREET_LAYOUT = createLondonStreetLayout(
@@ -479,6 +487,7 @@ function updateStep(
   updatePlayer(state.player, input, delta)
   updateWorldProgress(state, delta)
   updateEffects(state, delta)
+  updateTreeImpacts(state, delta)
   updatePresents(state, delta, events)
   updateFallingBirds(state, delta)
   updateHazards(state, events, previousWorldX, previousY)
@@ -519,6 +528,7 @@ function updateFinalCrash(
     state.player.invulnerableSeconds - delta,
   )
   updateEffects(state, delta)
+  updateTreeImpacts(state, delta)
   updateFallingBirds(state, delta)
 
   if (state.finalCrashSeconds === 0) {
@@ -558,7 +568,7 @@ function updatePresents(
     if (previousY < ROOF_Y && present.y >= ROOF_Y) {
       const grade = classifyDelivery(present.worldX)
       if (grade === 'miss') {
-        state.feedback = 'Missed the MO rooftop — keep trying!'
+        state.feedback = 'MISSED! TRY THE MO ROOFTOP AGAIN'
         state.feedbackSeconds = 2
         state.effects.push({
           worldX: present.worldX,
@@ -574,10 +584,10 @@ function updatePresents(
         state.deliveries += 1
         state.feedback =
           grade === 'perfect'
-            ? `Perfect MO delivery! +${points}`
+            ? `PERFECT DROP! +${points}`
             : grade === 'assisted'
-              ? `Assisted MO delivery! +${points}`
-              : `MO delivery! +${points}`
+              ? `JUST MADE IT! +${points}`
+              : `SPECIAL DELIVERY! +${points}`
         state.feedbackSeconds = 2.4
         state.effects.push({
           worldX: DESTINATION_WORLD_X + TARGET_WIDTH / 2,
@@ -623,7 +633,10 @@ function updateHazards(
 
     const hazardY = getHazardY(hazard, state.elapsedSeconds)
     const playerWorldX = state.scroll + state.player.x - 5
-    const solid = hazard.kind === 'building' || hazard.kind === 'chimney'
+    const solid =
+      hazard.kind === 'building' ||
+      hazard.kind === 'chimney' ||
+      hazard.kind === 'tree'
     if (
       solid &&
       hazard.touching &&
@@ -678,19 +691,16 @@ function updateHazards(
     }
 
     if (newContact && state.player.invulnerableSeconds <= 0) {
+      if (hazard.kind === 'tree') {
+        hazard.treeImpact = {
+          remaining: 1,
+          direction: playerWorldX <= hazard.worldX ? 1 : -1,
+        }
+      }
       state.hearts = Math.max(0, state.hearts - 1)
       state.player.invulnerableSeconds = INVULNERABILITY_SECONDS
       state.player.crashSeconds = PLAYER_CRASH_DURATION
-      state.feedback =
-        hazard.kind === 'bird'
-          ? 'Watch out for the birds!'
-          : hazard.kind === 'building'
-            ? 'Building collision! Watch your route.'
-            : hazard.kind === 'tree'
-              ? 'Christmas tree! Watch your altitude.'
-              : hazard.kind === 'chimney'
-                ? 'Chimney collision! Watch your altitude.'
-                : 'Rooftop obstacle! Watch your altitude.'
+      state.feedback = 'SLEIGH TROUBLE!'
       state.feedbackSeconds =
         state.hearts === 0 ? FINAL_CRASH_SECONDS : PLAYER_CRASH_DURATION
       state.effects.push({
@@ -701,6 +711,17 @@ function updateHazards(
         type: 'hit',
       })
       events.push({ type: 'hit', hearts: state.hearts, hazard: hazard.kind })
+    }
+  }
+}
+
+function updateTreeImpacts(state: GameState, delta: number): void {
+  for (const hazard of state.hazards) {
+    if (hazard.treeImpact) {
+      hazard.treeImpact.remaining = Math.max(0, hazard.treeImpact.remaining - delta)
+      if (hazard.treeImpact.remaining === 0) {
+        delete hazard.treeImpact
+      }
     }
   }
 }
