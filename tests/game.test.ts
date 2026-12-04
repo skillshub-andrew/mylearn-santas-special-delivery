@@ -1,25 +1,80 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  BIRD_RENDER_SCALE,
   CAMERA_SPEED,
   classifyDelivery,
+  collidesWithHazard,
   createGameState,
   DESTINATION_WORLD_X,
   dropPresent,
   DROP_OFFSET_X,
+  getInputState,
   INVULNERABILITY_SECONDS,
   LEVEL_DURATION_SECONDS,
   MAX_CAMERA_X,
   MAX_HEARTS,
   ROOF_Y,
+  scoreForDelivery,
   setPaused,
   TARGET_WIDTH,
   updateGame,
   updatePlayer,
 } from '../src/game.ts'
-import type { Player } from '../src/game.ts'
+import type { Hazard, Player } from '../src/game.ts'
 
 const idle = { up: false, down: false, left: false, right: false }
+function makeHazard(
+  kind: Hazard['kind'],
+  worldX: number,
+  y: number,
+): Hazard {
+  const collisionBox =
+    kind === 'bird'
+      ? {
+          left: -26 * BIRD_RENDER_SCALE,
+          right: 26 * BIRD_RENDER_SCALE,
+          top: -11 * BIRD_RENDER_SCALE,
+          bottom: 11 * BIRD_RENDER_SCALE,
+        }
+      : kind === 'building'
+        ? { left: -63, right: 63, top: -178, bottom: 0 }
+        : kind === 'rooftop'
+          ? { left: -34, right: 34, top: -25, bottom: 25 }
+          : { left: -39, right: 39, top: -28, bottom: 28 }
+  return {
+    id: 1,
+    kind,
+    worldX,
+    y,
+    amplitude: 0,
+    frequency: 0,
+    phase: 0,
+    triggered: false,
+    collisionBox,
+  }
+}
+
+test('keyboard input maps QAOP and arrow keys to independent axes', () => {
+  assert.deepEqual(getInputState(new Set(['q', 'arrowleft'])), {
+    up: true,
+    down: false,
+    left: true,
+    right: false,
+  })
+  assert.deepEqual(getInputState(new Set(['a', 'p'])), {
+    up: false,
+    down: true,
+    left: false,
+    right: true,
+  })
+  assert.deepEqual(getInputState(new Set(['arrowdown', 'arrowright'])), {
+    up: false,
+    down: true,
+    left: false,
+    right: true,
+  })
+})
 
 function atRoof(worldX: number) {
   return { worldX, y: ROOF_Y - 1, velocityY: 100 }
@@ -104,6 +159,50 @@ test('delivery grades distinguish perfect, successful, assisted, and missed drop
   assert.equal(classifyDelivery(center + 40), 'successful')
   assert.equal(classifyDelivery(center + 80), 'assisted')
   assert.equal(classifyDelivery(center + 100), 'miss')
+  assert.deepEqual(
+    [
+      scoreForDelivery('perfect'),
+      scoreForDelivery('successful'),
+      scoreForDelivery('assisted'),
+    ],
+    [150, 100, 50],
+  )
+})
+
+test('hazard collision bounds use the scaled player hitbox', () => {
+  const bird = makeHazard('bird', 100, 200)
+  assert.equal(collidesWithHazard(100, 200, bird, 200), true)
+  assert.equal(collidesWithHazard(190, 200, bird, 200), true)
+  assert.equal(collidesWithHazard(192, 200, bird, 200), false)
+  assert.equal(collidesWithHazard(100, 247, bird, 200), true)
+  assert.equal(collidesWithHazard(100, 249, bird, 200), false)
+  assert.equal(collidesWithHazard(100, 280, bird, 200), false)
+})
+
+test('solid building collision boxes catch impacts from either side and above', () => {
+  const building = makeHazard('building', 300, 468)
+  assert.equal(collidesWithHazard(199, 350, building, 468), true)
+  assert.equal(collidesWithHazard(401, 350, building, 468), true)
+  assert.equal(collidesWithHazard(300, 265, building, 468), true)
+  assert.equal(collidesWithHazard(300, 263, building, 468), false)
+})
+
+test('solid buildings use world coordinates while the camera scrolls', () => {
+  const game = createGameState()
+  game.scroll = 1000
+  game.hazards = [
+    makeHazard('building', game.scroll + game.player.x - 5 + 20, 468),
+  ]
+  game.player.y = 350
+
+  const events = updateGame(game, 0.02)
+
+  assert.equal(events[0]?.type, 'hit')
+  if (events[0]?.type === 'hit') {
+    assert.equal(events[0].hazard, 'building')
+  }
+  assert.equal(game.hearts, MAX_HEARTS - 1)
+  assert.match(game.feedback, /Building collision/)
 })
 
 test('successful deliveries award grade-based points only at the destination', () => {
@@ -155,14 +254,7 @@ test('bird hits remove a heart once and grant 1.5 seconds of invulnerability', (
   const game = createGameState()
   game.hazards = [
     {
-      id: 1,
-      kind: 'bird',
-      worldX: game.player.x - 5,
-      y: game.player.y,
-      amplitude: 0,
-      frequency: 0,
-      phase: 0,
-      triggered: false,
+      ...makeHazard('bird', game.player.x - 5, game.player.y),
     },
   ]
 
@@ -171,20 +263,16 @@ test('bird hits remove a heart once and grant 1.5 seconds of invulnerability', (
   assert.equal(game.hearts, MAX_HEARTS - 1)
   assert.ok(game.player.invulnerableSeconds > 1.4)
 
-  game.hazards.push({
-    id: 2,
-    kind: 'rooftop',
-    worldX:
+  game.hazards.push(
+    makeHazard(
+      'rooftop',
       game.scroll +
       game.player.x -
       5 +
-      CAMERA_SPEED * INVULNERABILITY_SECONDS,
-    y: game.player.y,
-    amplitude: 0,
-    frequency: 0,
-    phase: 0,
-    triggered: false,
-  })
+      CAMERA_SPEED * (INVULNERABILITY_SECONDS + 0.75),
+      game.player.y,
+    ),
+  )
   const protectedHit = updateGame(game, INVULNERABILITY_SECONDS / 2)
   assert.equal(protectedHit.some((event) => event.type === 'hit'), false)
   assert.equal(game.hearts, MAX_HEARTS - 1)
@@ -196,16 +284,7 @@ test('bird hits remove a heart once and grant 1.5 seconds of invulnerability', (
 test('snow clouds slow Santa without dealing damage', () => {
   const game = createGameState()
   game.hazards = [
-    {
-      id: 1,
-      kind: 'cloud',
-      worldX: game.player.x - 5,
-      y: game.player.y,
-      amplitude: 0,
-      frequency: 0,
-      phase: 0,
-      triggered: false,
-    },
+    makeHazard('cloud', game.player.x - 5, game.player.y),
   ]
   const events = updateGame(game, 0.02)
 
@@ -217,16 +296,7 @@ test('snow clouds slow Santa without dealing damage', () => {
 test('hazards outside the forgiving collision bounds do not cause damage', () => {
   const game = createGameState()
   game.hazards = [
-    {
-      id: 1,
-      kind: 'bird',
-      worldX: game.player.x + 120,
-      y: game.player.y - 100,
-      amplitude: 0,
-      frequency: 0,
-      phase: 0,
-      triggered: false,
-    },
+    makeHazard('bird', game.player.x + 120, game.player.y - 100),
   ]
   const events = updateGame(game, 0.02)
 
@@ -316,7 +386,10 @@ test('hazards are deterministic and spaced to avoid stacked collisions', () => {
         index === 0 || hazard.worldX - first[index - 1]!.worldX >= 600,
     ),
   )
-  assert.deepEqual(new Set(first.map((hazard) => hazard.kind)), new Set(['cloud', 'bird', 'rooftop']))
+  assert.deepEqual(
+    new Set(first.map((hazard) => hazard.kind)),
+    new Set(['cloud', 'bird', 'rooftop', 'building']),
+  )
 })
 
 test('world progression uses the same camera distance as the London destination', () => {

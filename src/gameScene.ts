@@ -1,6 +1,7 @@
 import {
   GAME_HEIGHT,
   GAME_WIDTH,
+  BIRD_RENDER_SCALE,
   getHazardY,
   LEVEL_WORLD_LENGTH,
   ROOF_Y,
@@ -212,32 +213,94 @@ function drawHazards(
       }
     } else if (hazard.kind === 'bird') {
       const wing = Math.sin(time * 10 + hazard.phase) * 5
+      context.translate(x, y)
+      context.scale(BIRD_RENDER_SCALE, BIRD_RENDER_SCALE)
+      context.strokeStyle = '#c9fff3'
+      context.lineWidth = 8
+      context.lineCap = 'round'
+      context.beginPath()
+      context.moveTo(-20, wing)
+      context.quadraticCurveTo(-8, -11, 0, 0)
+      context.quadraticCurveTo(9, -11, 20, wing)
+      context.stroke()
       context.strokeStyle = '#101b52'
       context.lineWidth = 5
       context.lineCap = 'round'
       context.beginPath()
-      context.moveTo(x - 20, y + wing)
-      context.quadraticCurveTo(x - 8, y - 11, x, y)
-      context.quadraticCurveTo(x + 9, y - 11, x + 20, y + wing)
+      context.moveTo(-20, wing)
+      context.quadraticCurveTo(-8, -11, 0, 0)
+      context.quadraticCurveTo(9, -11, 20, wing)
       context.stroke()
       context.fillStyle = '#ffd36e'
       context.beginPath()
-      context.moveTo(x + 15, y - 2)
-      context.lineTo(x + 24, y + 1)
-      context.lineTo(x + 15, y + 4)
+      context.moveTo(15, -2)
+      context.lineTo(24, 1)
+      context.lineTo(15, 4)
       context.fill()
-    } else {
+      context.fillStyle = '#f5f5f0'
+      context.beginPath()
+      context.arc(-4, 1, 2.2, 0, Math.PI * 2)
+      context.fill()
+      context.fillStyle = '#101b52'
+      context.beginPath()
+      context.arc(-4, 1, 1, 0, Math.PI * 2)
+      context.fill()
+    } else if (hazard.kind === 'rooftop') {
       context.fillStyle = '#17265e'
-      context.fillRect(x - 34, 389, 68, 34)
+      context.fillRect(x - 34, y - 9, 68, 34)
       context.fillStyle = '#253d88'
-      context.fillRect(x - 27, 375, 54, 15)
+      context.fillRect(x - 27, y - 23, 54, 15)
       context.fillStyle = '#ffd47c'
-      context.fillRect(x - 21, 395, 11, 16)
-      context.fillRect(x + 9, 395, 11, 16)
+      context.fillRect(x - 21, y - 3, 11, 16)
+      context.fillRect(x + 9, y - 3, 11, 16)
       context.fillStyle = '#e6f0ff'
-      context.fillRect(x - 34, 373, 68, 4)
+      context.fillRect(x - 34, y - 25, 68, 4)
+    } else {
+      drawSolidBuilding(context, x, y)
     }
     context.restore()
+  }
+}
+
+function drawSolidBuilding(
+  context: CanvasRenderingContext2D,
+  x: number,
+  baseline: number,
+): void {
+  const roofline = baseline - 142
+  const roofPeak = baseline - 180
+  context.fillStyle = '#101b52'
+  context.beginPath()
+  context.moveTo(x - 63, roofline)
+  context.lineTo(x, roofPeak)
+  context.lineTo(x + 63, roofline)
+  context.closePath()
+  context.fill()
+  context.fillStyle = '#e6f0ff'
+  context.lineWidth = 3
+  context.beginPath()
+  context.moveTo(x - 60, roofline - 2)
+  context.lineTo(x, roofPeak + 2)
+  context.lineTo(x + 60, roofline - 2)
+  context.strokeStyle = '#e6f0ff'
+  context.stroke()
+
+  const facade = context.createLinearGradient(x - 56, roofline, x + 56, baseline)
+  facade.addColorStop(0, '#344b82')
+  facade.addColorStop(1, '#192957')
+  context.fillStyle = facade
+  context.fillRect(x - 56, roofline, 112, baseline - roofline)
+  context.fillStyle = 'rgba(5, 12, 42, 0.4)'
+  context.fillRect(x + 43, roofline, 13, baseline - roofline)
+
+  for (const windowY of [baseline - 92, baseline - 52]) {
+    for (const windowX of [-38, -7, 24]) {
+      context.fillStyle =
+        (windowX + windowY) % 2 === 0 ? '#ffd47c' : '#9fe9df'
+      context.fillRect(x + windowX, windowY, 15, 21)
+      context.fillStyle = 'rgba(255,255,255,0.28)'
+      context.fillRect(x + windowX + 2, windowY + 2, 3, 17)
+    }
   }
 }
 

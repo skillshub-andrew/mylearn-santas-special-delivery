@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react'
 import {
   createGameState,
   dropPresent,
+  getInputState,
   LEVEL_DURATION_SECONDS,
   MAX_HEARTS,
   setPaused,
@@ -16,22 +17,13 @@ type Screen = 'title' | 'playing' | 'paused' | 'complete' | 'gameover'
 
 const KEY_TO_DIRECTION: Record<string, keyof InputState> = {
   arrowup: 'up',
-  w: 'up',
+  q: 'up',
   arrowdown: 'down',
-  s: 'down',
+  a: 'down',
   arrowleft: 'left',
-  a: 'left',
+  o: 'left',
   arrowright: 'right',
-  d: 'right',
-}
-
-function getInputState(keys: Set<string>): InputState {
-  return {
-    up: keys.has('arrowup') || keys.has('w'),
-    down: keys.has('arrowdown') || keys.has('s'),
-    left: keys.has('arrowleft') || keys.has('a'),
-    right: keys.has('arrowright') || keys.has('d'),
-  }
+  p: 'right',
 }
 
 function App() {
@@ -179,7 +171,7 @@ function App() {
         startGame()
         return
       }
-      if ((key === 'p' || key === 'escape') && !event.repeat) {
+      if (key === 'escape' && !event.repeat) {
         togglePause()
         return
       }
@@ -346,7 +338,7 @@ function App() {
                 </span>
                 <span>
                   <strong>FLY</strong>
-                  <small>WASD / ARROWS</small>
+                  <small>QAOP / ARROWS</small>
                 </span>
                 <span className="instruction-divider" />
                 <span className="instruction-icon gift-icon" aria-hidden="true">
@@ -378,7 +370,7 @@ function App() {
               <div className="completion-card">
                 <p className="eyebrow">ROUTE PAUSED</p>
                 <h2>Take a breather</h2>
-                <p>Press P or Escape to continue your London run.</p>
+                <p>Press Escape to continue your London run.</p>
                 <button
                   className="play-button"
                   type="button"
@@ -430,12 +422,12 @@ function App() {
           <footer className="game-controls">
             <p>
               <strong>FLY</strong>
-              <span>WASD / Arrow keys</span>
+              <span>QAOP / Arrow keys</span>
             </p>
             <span className="controls-separator" />
             <p>
               <strong>GIFT</strong>
-              <span>Space · Pause: P / Esc</span>
+              <span>Space · Pause: Esc</span>
             </p>
             <div
               className="touch-controls"
@@ -445,9 +437,9 @@ function App() {
               <button
                 type="button"
                 aria-label="Move Santa up"
-                onPointerDown={() => keysRef.current.add('w')}
-                onPointerUp={() => keysRef.current.delete('w')}
-                onPointerCancel={() => keysRef.current.delete('w')}
+                onPointerDown={() => keysRef.current.add('q')}
+                onPointerUp={() => keysRef.current.delete('q')}
+                onPointerCancel={() => keysRef.current.delete('q')}
               >
                 ↑
               </button>
@@ -461,27 +453,27 @@ function App() {
               <button
                 type="button"
                 aria-label="Move Santa left"
-                onPointerDown={() => keysRef.current.add('a')}
-                onPointerUp={() => keysRef.current.delete('a')}
-                onPointerCancel={() => keysRef.current.delete('a')}
+                onPointerDown={() => keysRef.current.add('o')}
+                onPointerUp={() => keysRef.current.delete('o')}
+                onPointerCancel={() => keysRef.current.delete('o')}
               >
                 ←
               </button>
               <button
                 type="button"
                 aria-label="Move Santa down"
-                onPointerDown={() => keysRef.current.add('s')}
-                onPointerUp={() => keysRef.current.delete('s')}
-                onPointerCancel={() => keysRef.current.delete('s')}
+                onPointerDown={() => keysRef.current.add('a')}
+                onPointerUp={() => keysRef.current.delete('a')}
+                onPointerCancel={() => keysRef.current.delete('a')}
               >
                 ↓
               </button>
               <button
                 type="button"
                 aria-label="Move Santa right"
-                onPointerDown={() => keysRef.current.add('d')}
-                onPointerUp={() => keysRef.current.delete('d')}
-                onPointerCancel={() => keysRef.current.delete('d')}
+                onPointerDown={() => keysRef.current.add('p')}
+                onPointerUp={() => keysRef.current.delete('p')}
+                onPointerCancel={() => keysRef.current.delete('p')}
               >
                 →
               </button>

@@ -17,12 +17,12 @@ The server listens on port 5173 and binds to all network interfaces, so it can
 be accessed through GitHub Codespaces port forwarding.
 
 Use **Play game** to start the approximately 90-second London run. Fly Santa in
-four directions with **W/A/S/D** or the **arrow keys**; movement has momentum,
-so ease off early when changing direction. **Space** drops a present, **P** or
-**Escape** pauses/resumes, and **R** restarts. Gifts score more when they land
-near the centre of the unique MO rooftop at the end of the route. Dodge moving
-birds and rooftop obstacles; snow clouds slow Santa. Three hearts are available
-for the run.
+four directions with **Q/A/O/P** (up/down/left/right) or the **arrow keys**;
+movement has momentum, so ease off early when changing direction. **Space**
+drops a present, **Escape** pauses/resumes, and **R** restarts. Gifts score more
+when they land near the centre of the unique MO rooftop at the end of the route.
+Dodge moving birds, solid foreground buildings and rooftop obstacles; snow
+clouds slow Santa. Three hearts are available for the run.
 
 Run a production build with:
 
