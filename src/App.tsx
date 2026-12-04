@@ -31,6 +31,7 @@ function App() {
   const gameRef = useRef<GameState>(createGameState())
   const keysRef = useRef(new Set<string>())
   const lastFeedbackRef = useRef('')
+  const reducedMotionRef = useRef(false)
   const [screen, setScreen] = useState<Screen>('title')
   const [score, setScore] = useState(0)
   const [deliveries, setDeliveries] = useState(0)
@@ -38,6 +39,16 @@ function App() {
   const [progress, setProgress] = useState(0)
   const [hearts, setHearts] = useState(MAX_HEARTS)
   const [phase, setPhase] = useState('introduction')
+
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const updatePreference = () => {
+      reducedMotionRef.current = preference.matches
+    }
+    updatePreference()
+    preference.addEventListener('change', updatePreference)
+    return () => preference.removeEventListener('change', updatePreference)
+  }, [])
 
   const resetGame = useCallback(() => {
     gameRef.current = createGameState()
@@ -95,7 +106,7 @@ function App() {
     }
 
     if (screen !== 'playing') {
-      drawGameScene(context, gameRef.current)
+      drawGameScene(context, gameRef.current, reducedMotionRef.current)
       return
     }
 
@@ -123,7 +134,7 @@ function App() {
         setFeedback(game.feedback)
       }
 
-      drawGameScene(context, game)
+      drawGameScene(context, game, reducedMotionRef.current)
 
       if (timestamp - lastHudUpdate >= 120) {
         lastHudUpdate = timestamp
@@ -356,7 +367,13 @@ function App() {
           {screen === 'playing' && feedback && (
             <div
               className={`delivery-feedback ${
-                feedback.startsWith('Missed') ? 'delivery-feedback--miss' : ''
+                feedback.startsWith('Missed')
+                  ? 'delivery-feedback--miss'
+                  : /collision|watch out|obstacle|christmas tree|final crash/i.test(
+                        feedback,
+                      )
+                    ? 'delivery-feedback--hit'
+                    : ''
               }`}
               role="status"
               aria-live="polite"

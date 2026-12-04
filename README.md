@@ -21,8 +21,10 @@ four directions with **Q/A/O/P** (up/down/left/right) or the **arrow keys**;
 movement has momentum, so ease off early when changing direction. **Space**
 drops a present, **Escape** pauses/resumes, and **R** restarts. Gifts score more
 when they land near the centre of the unique MO rooftop at the end of the route.
-Dodge moving birds, solid foreground buildings and rooftop obstacles; snow
-clouds slow Santa. Three hearts are available for the run.
+Dodge moving birds, solid foreground buildings, Christmas trees and chimneys;
+snow clouds slow Santa. Hits cost one of three hearts and trigger a short
+knockback, impact burst and protective glow. The route builds to denser hazards
+before the final MO delivery approach.
 
 Run a production build with:
 

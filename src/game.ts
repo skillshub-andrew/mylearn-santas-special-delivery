@@ -1,5 +1,6 @@
 export const GAME_WIDTH = 1000
 export const GAME_HEIGHT = 560
+export const GROUND_Y = 510
 export const SANTA_X = 220
 export const DROP_OFFSET_X = 42
 export const ROOF_Y = 424
@@ -16,11 +17,13 @@ export const INVULNERABILITY_SECONDS = 1.5
 export const DROP_COOLDOWN = 0.55
 export const MAX_ACTIVE_PRESENTS = 3
 export const BIRD_RENDER_SCALE = 2
+export const PLAYER_CRASH_DURATION = 0.62
+export const FINAL_CRASH_SECONDS = 1.15
 
 const PLAYER_MIN_X = 110
 const PLAYER_MAX_X = 700
-const PLAYER_MIN_Y = 105
-const PLAYER_MAX_Y = 395
+const PLAYER_MIN_Y = 75
+const PLAYER_MAX_Y = 440
 const PLAYER_SPEED = 275
 const PLAYER_ACCELERATION = 1050
 const PLAYER_DECELERATION = 1250
@@ -43,6 +46,7 @@ export interface Player {
   velocityY: number
   slowSeconds: number
   invulnerableSeconds: number
+  crashSeconds: number
 }
 
 export interface Present {
@@ -51,7 +55,13 @@ export interface Present {
   velocityY: number
 }
 
-export type HazardKind = 'cloud' | 'bird' | 'rooftop' | 'building'
+export type HazardKind =
+  | 'cloud'
+  | 'bird'
+  | 'rooftop'
+  | 'building'
+  | 'tree'
+  | 'chimney'
 
 export interface CollisionBox {
   left: number
@@ -69,7 +79,7 @@ export interface Hazard {
   frequency: number
   phase: number
   triggered: boolean
-  collisionBox: CollisionBox
+  collisionBoxes: CollisionBox[]
 }
 
 export interface GameEffect {
@@ -101,6 +111,7 @@ export interface GameState {
   presents: Present[]
   hazards: Hazard[]
   effects: GameEffect[]
+  finalCrashSeconds: number
 }
 
 export function getInputState(keys: ReadonlySet<string>): InputState {
@@ -120,59 +131,71 @@ export type GameEvent =
   | { type: 'level-complete' }
   | { type: 'game-over' }
 
-const CLOUD_COLLISION_BOX: CollisionBox = {
-  left: -39,
-  right: 39,
-  top: -28,
-  bottom: 28,
-}
-const BIRD_COLLISION_BOX: CollisionBox = {
-  left: -26 * BIRD_RENDER_SCALE,
-  right: 26 * BIRD_RENDER_SCALE,
-  top: -11 * BIRD_RENDER_SCALE,
-  bottom: 11 * BIRD_RENDER_SCALE,
-}
-const ROOFTOP_COLLISION_BOX: CollisionBox = {
-  left: -34,
-  right: 34,
-  top: -25,
-  bottom: 25,
-}
-const BUILDING_COLLISION_BOX: CollisionBox = {
-  left: -63,
-  right: 63,
-  top: -178,
-  bottom: 0,
-}
+const CLOUD_COLLISION_BOXES: CollisionBox[] = [
+  { left: -39, right: 39, top: -28, bottom: 28 },
+]
+const BIRD_COLLISION_BOXES: CollisionBox[] = [
+  {
+    left: -26 * BIRD_RENDER_SCALE,
+    right: 26 * BIRD_RENDER_SCALE,
+    top: -11 * BIRD_RENDER_SCALE,
+    bottom: 11 * BIRD_RENDER_SCALE,
+  },
+]
+const ROOFTOP_COLLISION_BOXES: CollisionBox[] = [
+  { left: -34, right: 34, top: -25, bottom: 25 },
+]
+const BUILDING_COLLISION_BOXES: CollisionBox[] = [
+  { left: -17, right: 17, top: -180, bottom: -166 },
+  { left: -41, right: 41, top: -166, bottom: -154 },
+  { left: -63, right: 63, top: -154, bottom: -142 },
+  { left: -56, right: 56, top: -142, bottom: 0 },
+]
+const TREE_COLLISION_BOXES: CollisionBox[] = [
+  { left: -10, right: 10, top: -122, bottom: -84 },
+  { left: -21, right: 21, top: -91, bottom: -47 },
+  { left: -31, right: 31, top: -54, bottom: -15 },
+  { left: -7, right: 7, top: -18, bottom: 0 },
+]
+const CHIMNEY_COLLISION_BOXES: CollisionBox[] = [
+  { left: -15, right: 15, top: -37, bottom: 8 },
+]
 
 const HAZARD_LAYOUT: Array<
   Omit<Hazard, 'id' | 'worldX' | 'phase' | 'triggered'>
 > = [
-  { kind: 'cloud', y: 205, amplitude: 0, frequency: 0, collisionBox: CLOUD_COLLISION_BOX },
-  { kind: 'bird', y: 175, amplitude: 44, frequency: 1.8, collisionBox: BIRD_COLLISION_BOX },
-  { kind: 'building', y: 468, amplitude: 0, frequency: 0, collisionBox: BUILDING_COLLISION_BOX },
-  { kind: 'cloud', y: 285, amplitude: 0, frequency: 0, collisionBox: CLOUD_COLLISION_BOX },
-  { kind: 'bird', y: 270, amplitude: 53, frequency: 1.5, collisionBox: BIRD_COLLISION_BOX },
-  { kind: 'rooftop', y: 398, amplitude: 0, frequency: 0, collisionBox: ROOFTOP_COLLISION_BOX },
-  { kind: 'cloud', y: 195, amplitude: 0, frequency: 0, collisionBox: CLOUD_COLLISION_BOX },
-  { kind: 'bird', y: 190, amplitude: 47, frequency: 1.7, collisionBox: BIRD_COLLISION_BOX },
-  { kind: 'building', y: 468, amplitude: 0, frequency: 0, collisionBox: BUILDING_COLLISION_BOX },
-  { kind: 'cloud', y: 275, amplitude: 0, frequency: 0, collisionBox: CLOUD_COLLISION_BOX },
-  { kind: 'bird', y: 265, amplitude: 50, frequency: 1.6, collisionBox: BIRD_COLLISION_BOX },
-  { kind: 'rooftop', y: 398, amplitude: 0, frequency: 0, collisionBox: ROOFTOP_COLLISION_BOX },
-  { kind: 'cloud', y: 205, amplitude: 0, frequency: 0, collisionBox: CLOUD_COLLISION_BOX },
-  { kind: 'bird', y: 180, amplitude: 42, frequency: 1.9, collisionBox: BIRD_COLLISION_BOX },
+  { kind: 'cloud', y: 205, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', y: 175, amplitude: 44, frequency: 1.8, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'chimney', y: 380, amplitude: 0, frequency: 0, collisionBoxes: CHIMNEY_COLLISION_BOXES },
+  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
+  { kind: 'bird', y: 270, amplitude: 53, frequency: 1.5, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'cloud', y: 285, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'building', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: BUILDING_COLLISION_BOXES },
+  { kind: 'bird', y: 190, amplitude: 47, frequency: 1.7, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'chimney', y: 365, amplitude: 0, frequency: 0, collisionBoxes: CHIMNEY_COLLISION_BOXES },
+  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
+  { kind: 'cloud', y: 195, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', y: 265, amplitude: 50, frequency: 1.6, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'building', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: BUILDING_COLLISION_BOXES },
+  { kind: 'chimney', y: 375, amplitude: 0, frequency: 0, collisionBoxes: CHIMNEY_COLLISION_BOXES },
+  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
+  { kind: 'bird', y: 180, amplitude: 42, frequency: 1.9, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'cloud', y: 275, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', y: 240, amplitude: 39, frequency: 1.7, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
+  { kind: 'rooftop', y: 398, amplitude: 0, frequency: 0, collisionBoxes: ROOFTOP_COLLISION_BOXES },
 ]
 
 export function createHazards(): Hazard[] {
-  let worldX = 1150
+  let worldX = 1050
   return HAZARD_LAYOUT.map((layout, index) => {
     if (index > 0) {
-      worldX += 790 - (index - 1) * 15
+      worldX += index <= 5 ? 520 : index <= 12 ? 490 : 450
     }
     return {
       id: index,
       ...layout,
+      collisionBoxes: layout.collisionBoxes.map((box) => ({ ...box })),
       worldX,
       phase: index * 1.73,
       triggered: false,
@@ -189,6 +212,7 @@ export function createGameState(): GameState {
       velocityY: 0,
       slowSeconds: 0,
       invulnerableSeconds: 0,
+      crashSeconds: 0,
     },
     targetX: DESTINATION_WORLD_X,
     scroll: 0,
@@ -207,6 +231,7 @@ export function createGameState(): GameState {
     presents: [],
     hazards: createHazards(),
     effects: [],
+    finalCrashSeconds: 0,
   }
 }
 
@@ -256,6 +281,9 @@ export function updatePlayer(
       player.invulnerableSeconds - deltaSeconds,
     )
   }
+  if (player.crashSeconds > 0) {
+    player.crashSeconds = Math.max(0, player.crashSeconds - deltaSeconds)
+  }
 }
 
 export function classifyDelivery(
@@ -304,17 +332,18 @@ export function collidesWithHazard(
   hazard: Hazard,
   hazardY: number,
 ): boolean {
-  const box = hazard.collisionBox
-  const left = hazard.worldX + box.left
-  const right = hazard.worldX + box.right
-  const top = hazardY + box.top
-  const bottom = hazardY + box.bottom
-  return (
-    playerX + HITBOX_HALF_WIDTH > left &&
-    playerX - HITBOX_HALF_WIDTH < right &&
-    playerY + HITBOX_HALF_HEIGHT > top &&
-    playerY - HITBOX_HALF_HEIGHT < bottom
-  )
+  return hazard.collisionBoxes.some((box) => {
+    const left = hazard.worldX + box.left
+    const right = hazard.worldX + box.right
+    const top = hazardY + box.top
+    const bottom = hazardY + box.bottom
+    return (
+      playerX + HITBOX_HALF_WIDTH > left &&
+      playerX - HITBOX_HALF_WIDTH < right &&
+      playerY + HITBOX_HALF_HEIGHT > top &&
+      playerY - HITBOX_HALF_HEIGHT < bottom
+    )
+  })
 }
 
 export function dropPresent(state: GameState): boolean {
@@ -322,6 +351,7 @@ export function dropPresent(state: GameState): boolean {
     state.paused ||
     state.levelComplete ||
     state.gameOver ||
+    state.finalCrashSeconds > 0 ||
     state.elapsedSeconds - state.lastDropSeconds < DROP_COOLDOWN ||
     state.presents.length >= MAX_ACTIVE_PRESENTS
   ) {
@@ -330,7 +360,7 @@ export function dropPresent(state: GameState): boolean {
   state.lastDropSeconds = state.elapsedSeconds
   state.presents.push({
     worldX: state.scroll + state.player.x + DROP_OFFSET_X,
-    y: state.player.y + 17,
+    y: Math.min(state.player.y + 17, ROOF_Y - 1),
     velocityY: 80,
   })
   state.feedback = 'Gift away!'
@@ -352,7 +382,11 @@ export function updateGame(
   while (remaining > 0) {
     const delta = Math.min(remaining, FIXED_STEP)
     remaining -= delta
-    updateStep(state, delta, input, events)
+    if (state.finalCrashSeconds > 0) {
+      updateFinalCrash(state, delta, events)
+    } else {
+      updateStep(state, delta, input, events)
+    }
     if (state.levelComplete || state.gameOver) {
       break
     }
@@ -374,10 +408,9 @@ function updateStep(
   updateHazards(state, events)
 
   if (state.hearts <= 0) {
-    state.gameOver = true
-    state.feedback = 'Santa needs a rest — try the route again!'
-    state.feedbackSeconds = Number.POSITIVE_INFINITY
-    events.push({ type: 'game-over' })
+    state.finalCrashSeconds = FINAL_CRASH_SECONDS
+    state.feedback = 'Final crash!'
+    state.feedbackSeconds = FINAL_CRASH_SECONDS
     return
   }
 
@@ -394,6 +427,28 @@ function updateStep(
     if (state.feedbackSeconds === 0) {
       state.feedback = ''
     }
+  }
+}
+
+function updateFinalCrash(
+  state: GameState,
+  delta: number,
+  events: GameEvent[],
+): void {
+  state.elapsedSeconds += delta
+  state.finalCrashSeconds = Math.max(0, state.finalCrashSeconds - delta)
+  state.player.crashSeconds = Math.max(0, state.player.crashSeconds - delta)
+  state.player.invulnerableSeconds = Math.max(
+    0,
+    state.player.invulnerableSeconds - delta,
+  )
+  updateEffects(state, delta)
+
+  if (state.finalCrashSeconds === 0) {
+    state.gameOver = true
+    state.feedback = 'Santa needs a rest — try the route again!'
+    state.feedbackSeconds = Number.POSITIVE_INFINITY
+    events.push({ type: 'game-over' })
   }
 }
 
@@ -514,18 +569,24 @@ function updateHazards(
       hazard.triggered = true
       state.hearts = Math.max(0, state.hearts - 1)
       state.player.invulnerableSeconds = INVULNERABILITY_SECONDS
+      state.player.crashSeconds = PLAYER_CRASH_DURATION
       state.feedback =
         hazard.kind === 'bird'
           ? 'Watch out for the birds!'
           : hazard.kind === 'building'
             ? 'Building collision! Watch your route.'
-            : 'Rooftop obstacle! Watch your altitude.'
-      state.feedbackSeconds = 1.5
+            : hazard.kind === 'tree'
+              ? 'Christmas tree! Watch your altitude.'
+              : hazard.kind === 'chimney'
+                ? 'Chimney collision! Watch your altitude.'
+                : 'Rooftop obstacle! Watch your altitude.'
+      state.feedbackSeconds =
+        state.hearts === 0 ? FINAL_CRASH_SECONDS : PLAYER_CRASH_DURATION
       state.effects.push({
         worldX: playerWorldX,
         y: state.player.y,
         age: 0,
-        duration: 0.55,
+        duration: state.hearts === 0 ? FINAL_CRASH_SECONDS : PLAYER_CRASH_DURATION,
         type: 'hit',
       })
       events.push({ type: 'hit', hearts: state.hearts, hazard: hazard.kind })

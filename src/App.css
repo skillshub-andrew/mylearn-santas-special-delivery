@@ -325,11 +325,11 @@
 }
 
 .game-hud {
-  min-height: 60px;
+  min-height: 54px;
   display: flex;
   align-items: center;
-  gap: 19px;
-  padding: 0 22px;
+  gap: 16px;
+  padding: 0 18px;
   color: #fff;
   background: linear-gradient(105deg, #090e56, #121964);
 }
@@ -492,11 +492,17 @@
   background: #fde9d3;
 }
 
+.delivery-feedback--hit {
+  border-color: #ff8291;
+  color: #4e1827;
+  background: #ffd0d8;
+}
+
 .game-controls {
-  min-height: 48px;
+  min-height: 42px;
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   padding: 0 22px;
   color: #fff;
   background: #080c49;
@@ -773,7 +779,7 @@
   }
 
   .game-hud {
-    min-height: 59px;
+    min-height: 51px;
     gap: 5px;
     padding: 0 7px;
   }
@@ -852,7 +858,7 @@
   }
 
   .game-controls {
-    min-height: 53px;
+    min-height: 46px;
     gap: 8px;
     padding: 0 10px;
   }
@@ -934,6 +940,13 @@
 
   .prototype-note {
     font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .play-button,
+  .route-progress__track span {
+    transition: none;
   }
 }
 

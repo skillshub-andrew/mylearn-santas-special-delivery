@@ -1,9 +1,12 @@
 import {
   GAME_HEIGHT,
   GAME_WIDTH,
+  GROUND_Y,
   BIRD_RENDER_SCALE,
+  FINAL_CRASH_SECONDS,
   getHazardY,
   LEVEL_WORLD_LENGTH,
+  PLAYER_CRASH_DURATION,
   ROOF_Y,
   TARGET_WIDTH,
 } from './game.ts'
@@ -144,9 +147,25 @@ const FINISH_GATE_WORLD_X = LEVEL_WORLD_LENGTH - GAME_WIDTH + 680
 export function drawGameScene(
   context: CanvasRenderingContext2D,
   state: GameState,
+  reducedMotion = false,
 ): void {
   context.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT)
   drawNightSky(context)
+  context.save()
+  const finalCrash = state.finalCrashSeconds > 0
+  const crashRemaining = finalCrash
+    ? state.finalCrashSeconds
+    : state.player.crashSeconds
+  const crashDuration = finalCrash
+    ? FINAL_CRASH_SECONDS
+    : PLAYER_CRASH_DURATION
+  if (!reducedMotion && crashRemaining > 0) {
+    const shake = 2.5 * (crashRemaining / crashDuration)
+    context.translate(
+      Math.sin(state.elapsedSeconds * 48) * shake,
+      Math.sin(state.elapsedSeconds * 63) * shake * 0.45,
+    )
+  }
   drawStarsAndMoon(context, state.elapsedSeconds)
   drawAurora(context, state.elapsedSeconds)
   drawMountainLayer(context, state.scroll)
@@ -162,7 +181,7 @@ export function drawGameScene(
   drawSnowfall(context, state.elapsedSeconds)
 
   for (const effect of state.effects) {
-    drawEffect(context, effect, state.scroll)
+    drawEffect(context, effect, state.scroll, reducedMotion)
   }
   for (const present of state.presents) {
     drawPresent(context, present, state.elapsedSeconds, state.scroll)
@@ -172,8 +191,12 @@ export function drawGameScene(
     state.player.x,
     state.player.y,
     state.elapsedSeconds,
-    state.player.invulnerableSeconds > 0,
+    state.player.invulnerableSeconds,
+    state.player.crashSeconds,
+    state.finalCrashSeconds,
+    reducedMotion,
   )
+  context.restore()
 }
 
 function drawHazards(
@@ -255,11 +278,92 @@ function drawHazards(
       context.fillRect(x + 9, y - 3, 11, 16)
       context.fillStyle = '#e6f0ff'
       context.fillRect(x - 34, y - 25, 68, 4)
+    } else if (hazard.kind === 'tree') {
+      drawChristmasTree(context, x, y, hazard.id)
+    } else if (hazard.kind === 'chimney') {
+      drawChimney(context, x, y, hazard.id, time)
     } else {
       drawSolidBuilding(context, x, y)
     }
     context.restore()
   }
+}
+
+function drawChristmasTree(
+  context: CanvasRenderingContext2D,
+  x: number,
+  baseline: number,
+  seed: number,
+): void {
+  context.save()
+  context.fillStyle = '#79523c'
+  context.fillRect(x - 6, baseline - 23, 12, 23)
+
+  for (const tier of [
+    { tip: -130, base: -86, halfWidth: 14 },
+    { tip: -97, base: -51, halfWidth: 24 },
+    { tip: -62, base: -15, halfWidth: 36 },
+  ]) {
+    context.fillStyle = seed % 2 === 0 ? '#087b6b' : '#0a705f'
+    context.beginPath()
+    context.moveTo(x, baseline + tier.tip)
+    context.lineTo(x - tier.halfWidth, baseline + tier.base)
+    context.lineTo(x + tier.halfWidth, baseline + tier.base)
+    context.closePath()
+    context.fill()
+    context.strokeStyle = '#a8f4e3'
+    context.lineWidth = 2
+    context.beginPath()
+    context.moveTo(x, baseline + tier.tip + 3)
+    context.lineTo(x - tier.halfWidth + 3, baseline + tier.base - 2)
+    context.stroke()
+  }
+
+  for (let ornament = 0; ornament < 4; ornament += 1) {
+    const ornamentY = baseline - 42 - ornament * 17
+    const ornamentX = x + (ornament % 2 === 0 ? -12 : 11)
+    context.fillStyle = ornament % 2 === seed % 2 ? '#ffd35c' : '#ff7284'
+    context.beginPath()
+    context.arc(ornamentX, ornamentY, 3.2, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.fillStyle = '#ffd35c'
+  context.shadowColor = '#ffd35c'
+  context.shadowBlur = 7
+  drawFourPointStar(context, x, baseline - 132, 5)
+  context.restore()
+}
+
+function drawChimney(
+  context: CanvasRenderingContext2D,
+  x: number,
+  roofY: number,
+  seed: number,
+  time: number,
+): void {
+  context.fillStyle = '#93464e'
+  context.fillRect(x - 11, roofY - 28, 22, 36)
+  context.fillStyle = '#c46b68'
+  context.fillRect(x - 7, roofY - 25, 5, 28)
+  context.fillStyle = '#22366f'
+  context.fillRect(x - 15, roofY - 35, 30, 7)
+  context.fillStyle = '#f5f5f0'
+  context.fillRect(x - 16, roofY - 38, 32, 4)
+  context.fillStyle = '#f5f5f0'
+  for (let puff = 0; puff < 2; puff += 1) {
+    const drift = Math.sin(time * 1.7 + seed + puff) * 3
+    context.globalAlpha = 0.58 - puff * 0.16
+    context.beginPath()
+    context.arc(
+      x + drift - puff * 4,
+      roofY - 47 - puff * 8,
+      4 + puff,
+      0,
+      Math.PI * 2,
+    )
+    context.fill()
+  }
+  context.globalAlpha = 1
 }
 
 function drawSolidBuilding(
@@ -526,7 +630,7 @@ function drawDecorativeBuilding(
   seed: number,
   time: number,
 ): void {
-  const baseline = 468
+  const baseline = GROUND_Y
   const top = baseline - building.height
   const facade = context.createLinearGradient(x, top, x + building.width, baseline)
   facade.addColorStop(0, building.trim)
@@ -1099,17 +1203,17 @@ function drawLondonEye(context: CanvasRenderingContext2D, cameraX: number): void
 }
 
 function drawSnowbank(context: CanvasRenderingContext2D, scroll: number): void {
-  const snow = context.createLinearGradient(0, 482, 0, GAME_HEIGHT)
+  const snow = context.createLinearGradient(0, 510, 0, GAME_HEIGHT)
   snow.addColorStop(0, '#f7fbff')
   snow.addColorStop(0.18, '#dce9ff')
   snow.addColorStop(1, '#aec8f1')
   context.fillStyle = snow
   context.beginPath()
-  context.moveTo(0, 486)
-  context.quadraticCurveTo(130, 463, 254, 485)
-  context.quadraticCurveTo(390, 500, 518, 478)
-  context.quadraticCurveTo(700, 458, 844, 485)
-  context.quadraticCurveTo(930, 499, 1000, 477)
+  context.moveTo(0, 510)
+  context.quadraticCurveTo(130, 505, 254, 511)
+  context.quadraticCurveTo(390, 518, 518, 507)
+  context.quadraticCurveTo(700, 500, 844, 511)
+  context.quadraticCurveTo(930, 520, 1000, 508)
   context.lineTo(1000, GAME_HEIGHT)
   context.lineTo(0, GAME_HEIGHT)
   context.closePath()
@@ -1118,17 +1222,17 @@ function drawSnowbank(context: CanvasRenderingContext2D, scroll: number): void {
   context.strokeStyle = 'rgba(255, 255, 255, 0.92)'
   context.lineWidth = 3
   context.beginPath()
-  context.moveTo(0, 487)
-  context.quadraticCurveTo(130, 464, 254, 486)
-  context.quadraticCurveTo(390, 501, 518, 479)
-  context.quadraticCurveTo(700, 459, 844, 486)
-  context.quadraticCurveTo(930, 500, 1000, 478)
+  context.moveTo(0, 510)
+  context.quadraticCurveTo(130, 505, 254, 511)
+  context.quadraticCurveTo(390, 518, 518, 507)
+  context.quadraticCurveTo(700, 500, 844, 511)
+  context.quadraticCurveTo(930, 520, 1000, 508)
   context.stroke()
 
   context.fillStyle = 'rgba(255, 255, 255, 0.72)'
   for (let index = 0; index < 35; index += 1) {
     const x = wrap(index * 151 - scroll * 0.68, GAME_WIDTH)
-    const y = 503 + ((index * 31) % 54)
+    const y = 520 + ((index * 17) % 34)
     context.beginPath()
     context.arc(x, y, 1 + (index % 3), 0, Math.PI * 2)
     context.fill()
@@ -1302,6 +1406,7 @@ function drawEffect(
   context: CanvasRenderingContext2D,
   effect: GameEffect,
   cameraX: number,
+  reducedMotion: boolean,
 ): void {
   const progress = Math.min(effect.age / effect.duration, 1)
   const alpha = 1 - progress
@@ -1313,15 +1418,40 @@ function drawEffect(
 
   context.save()
   context.globalAlpha = alpha
-  context.strokeStyle = effectColor
-  context.shadowColor = effectColor
-  context.shadowBlur = 18
-  context.lineWidth = isDelivery ? 3 : 2
-  context.beginPath()
-  context.arc(x, effect.y, radius, 0, Math.PI * 2)
-  context.stroke()
+  if (!isHit) {
+    context.strokeStyle = effectColor
+    context.shadowColor = effectColor
+    context.shadowBlur = 18
+    context.lineWidth = isDelivery ? 3 : 2
+    context.beginPath()
+    context.arc(x, effect.y, radius, 0, Math.PI * 2)
+    context.stroke()
+  }
 
-  if (isDelivery) {
+  if (isHit) {
+    for (let index = 0; index < 10; index += 1) {
+      const angle = (index / 10) * Math.PI * 2
+      const distance = reducedMotion ? 15 : 5 + progress * 36
+      const particleX = x + Math.cos(angle) * distance
+      const particleY = effect.y + Math.sin(angle) * distance * 0.72
+      if (index % 2 === 0) {
+        drawFourPointStar(context, particleX, particleY, 4 * alpha)
+      } else {
+        context.save()
+        context.translate(particleX, particleY)
+        context.rotate(angle)
+        context.strokeStyle = '#d7f8ff'
+        context.lineWidth = 1.5
+        context.beginPath()
+        context.moveTo(-3, 0)
+        context.lineTo(3, 0)
+        context.moveTo(0, -3)
+        context.lineTo(0, 3)
+        context.stroke()
+        context.restore()
+      }
+    }
+  } else if (isDelivery) {
     for (let index = 0; index < 9; index += 1) {
       const angle = (index / 9) * Math.PI * 2
       const distance = radius + 8
@@ -1347,18 +1477,53 @@ function drawSanta(
   x: number,
   y: number,
   time: number,
-  invulnerable: boolean,
+  invulnerableSeconds: number,
+  crashSeconds: number,
+  finalCrashSeconds: number,
+  reducedMotion: boolean,
 ): void {
   const bob = Math.sin(time * 4.2) * 3.2
   const wave = Math.sin(time * 7.2) * 5
+  const isFinalCrash = finalCrashSeconds > 0
+  const crashRemaining = isFinalCrash ? finalCrashSeconds : crashSeconds
+  const crashDuration = isFinalCrash
+    ? FINAL_CRASH_SECONDS
+    : PLAYER_CRASH_DURATION
+  const crashProgress =
+    crashRemaining > 0
+      ? Math.min(Math.max(1 - crashRemaining / crashDuration, 0), 1)
+      : 1
+  const recoilProgress = Math.min(crashProgress / 0.18, 1)
+  const knockbackReturn = Math.min(
+    Math.max(0, crashProgress - 0.18) / 0.82,
+    1,
+  )
+  const knockback = reducedMotion
+    ? 0
+    : -16 * (crashProgress < 0.18 ? recoilProgress : 1 - knockbackReturn)
+  const crashTilt = reducedMotion
+    ? 0
+    : (isFinalCrash ? -0.36 : -0.24) * (1 - crashProgress) +
+      Math.sin(crashProgress * 19) * 0.12 * (1 - crashProgress)
+  const crashWobble = reducedMotion
+    ? 0
+    : Math.sin(crashProgress * 22) * 3 * (1 - crashProgress)
 
   context.save()
-  if (invulnerable && Math.floor(time * 16) % 2 === 0) {
-    context.globalAlpha = 0.45
-  }
-  context.translate(x, y + bob)
-  context.rotate(Math.sin(time * 1.1) * 0.018)
+  context.translate(x + knockback, y + bob + crashWobble)
+  context.rotate(Math.sin(time * 1.1) * 0.018 + crashTilt)
   context.scale(0.9, 0.9)
+  if (invulnerableSeconds > 0) {
+    context.save()
+    context.strokeStyle = 'rgba(135, 237, 210, 0.9)'
+    context.shadowColor = '#87edd2'
+    context.shadowBlur = 15
+    context.lineWidth = 2.5
+    context.beginPath()
+    context.ellipse(0, 17, 85, 43, 0, 0, Math.PI * 2)
+    context.stroke()
+    context.restore()
+  }
 
   drawSack(context, time)
 

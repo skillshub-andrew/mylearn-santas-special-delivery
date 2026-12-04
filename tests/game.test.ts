@@ -6,14 +6,18 @@ import {
   classifyDelivery,
   collidesWithHazard,
   createGameState,
+  createHazards,
   DESTINATION_WORLD_X,
   dropPresent,
   DROP_OFFSET_X,
+  FINAL_CRASH_SECONDS,
+  GROUND_Y,
   getInputState,
   INVULNERABILITY_SECONDS,
   LEVEL_DURATION_SECONDS,
   MAX_CAMERA_X,
   MAX_HEARTS,
+  PLAYER_CRASH_DURATION,
   ROOF_Y,
   scoreForDelivery,
   setPaused,
@@ -29,29 +33,16 @@ function makeHazard(
   worldX: number,
   y: number,
 ): Hazard {
-  const collisionBox =
-    kind === 'bird'
-      ? {
-          left: -26 * BIRD_RENDER_SCALE,
-          right: 26 * BIRD_RENDER_SCALE,
-          top: -11 * BIRD_RENDER_SCALE,
-          bottom: 11 * BIRD_RENDER_SCALE,
-        }
-      : kind === 'building'
-        ? { left: -63, right: 63, top: -178, bottom: 0 }
-        : kind === 'rooftop'
-          ? { left: -34, right: 34, top: -25, bottom: 25 }
-          : { left: -39, right: 39, top: -28, bottom: 28 }
+  const template = createHazards().find((hazard) => hazard.kind === kind)
+  assert.ok(template, `missing ${kind} hazard template`)
   return {
-    id: 1,
-    kind,
+    ...template,
     worldX,
     y,
     amplitude: 0,
     frequency: 0,
     phase: 0,
     triggered: false,
-    collisionBox,
   }
 }
 
@@ -96,11 +87,11 @@ test('four-direction movement accelerates, brakes, and respects playfield bounds
 
   updatePlayer(player, { ...idle, left: true, up: true }, 8)
   assert.equal(player.x, 110)
-  assert.equal(player.y, 105)
+  assert.equal(player.y, 75)
 
   updatePlayer(player, { ...idle, right: true, down: true }, 8)
   assert.equal(player.x, 700)
-  assert.equal(player.y, 395)
+  assert.equal(player.y, 440)
 })
 
 test('diagonal movement is normalised to the same maximum speed as straight movement', () => {
@@ -111,6 +102,7 @@ test('diagonal movement is normalised to the same maximum speed as straight move
     velocityY: 0,
     slowSeconds: 0,
     invulnerableSeconds: 0,
+    crashSeconds: 0,
   }
   const diagonal = { ...straight }
 
@@ -153,6 +145,18 @@ test('present drops use world coordinates and enforce a cooldown', () => {
   assert.equal(dropPresent(game), false)
 })
 
+test('dropping from the expanded lower flight area still crosses the roof', () => {
+  const game = createGameState()
+  game.player.y = 440
+
+  assert.equal(dropPresent(game), true)
+  assert.equal(game.presents[0]?.y, ROOF_Y - 1)
+  game.presents[0]!.worldX = DESTINATION_WORLD_X + TARGET_WIDTH / 2
+  const events = updateGame(game, 0.02)
+
+  assert.equal(events[0]?.type, 'delivery')
+})
+
 test('delivery grades distinguish perfect, successful, assisted, and missed drops', () => {
   const center = DESTINATION_WORLD_X + TARGET_WIDTH / 2
   assert.equal(classifyDelivery(center), 'perfect')
@@ -172,19 +176,63 @@ test('delivery grades distinguish perfect, successful, assisted, and missed drop
 test('hazard collision bounds use the scaled player hitbox', () => {
   const bird = makeHazard('bird', 100, 200)
   assert.equal(collidesWithHazard(100, 200, bird, 200), true)
-  assert.equal(collidesWithHazard(190, 200, bird, 200), true)
-  assert.equal(collidesWithHazard(192, 200, bird, 200), false)
+  const horizontalLimit = 26 * BIRD_RENDER_SCALE + 39
+  assert.equal(collidesWithHazard(100 + horizontalLimit - 1, 200, bird, 200), true)
+  assert.equal(collidesWithHazard(100 + horizontalLimit + 1, 200, bird, 200), false)
   assert.equal(collidesWithHazard(100, 247, bird, 200), true)
   assert.equal(collidesWithHazard(100, 249, bird, 200), false)
   assert.equal(collidesWithHazard(100, 280, bird, 200), false)
 })
 
 test('solid building collision boxes catch impacts from either side and above', () => {
-  const building = makeHazard('building', 300, 468)
-  assert.equal(collidesWithHazard(199, 350, building, 468), true)
-  assert.equal(collidesWithHazard(401, 350, building, 468), true)
-  assert.equal(collidesWithHazard(300, 265, building, 468), true)
-  assert.equal(collidesWithHazard(300, 263, building, 468), false)
+  const building = makeHazard('building', 300, GROUND_Y)
+  assert.equal(collidesWithHazard(199, 350, building, GROUND_Y), true)
+  assert.equal(collidesWithHazard(401, 350, building, GROUND_Y), true)
+  assert.equal(collidesWithHazard(300, 305, building, GROUND_Y), true)
+  assert.equal(collidesWithHazard(300, 303, building, GROUND_Y), false)
+})
+
+test('Christmas trees and chimneys have visible collision bounds', () => {
+  const tree = makeHazard('tree', 300, GROUND_Y)
+  const chimney = makeHazard('chimney', 500, 380)
+
+  assert.equal(collidesWithHazard(300, GROUND_Y - 95, tree, GROUND_Y), true)
+  assert.equal(collidesWithHazard(300, GROUND_Y - 147, tree, GROUND_Y), true)
+  assert.equal(collidesWithHazard(300, GROUND_Y - 151, tree, GROUND_Y), false)
+  assert.equal(collidesWithHazard(231, GROUND_Y - 40, tree, GROUND_Y), true)
+  assert.equal(collidesWithHazard(369, GROUND_Y - 40, tree, GROUND_Y), true)
+  assert.equal(collidesWithHazard(500, 380, chimney, 380), true)
+  assert.equal(collidesWithHazard(500, 318, chimney, 380), true)
+  assert.equal(collidesWithHazard(500, 313, chimney, 380), false)
+  assert.equal(collidesWithHazard(447, 380, chimney, 380), true)
+  assert.equal(collidesWithHazard(553, 380, chimney, 380), true)
+})
+
+test('tree and chimney impacts each remove exactly one heart', () => {
+  for (const [kind, y] of [
+    ['tree', GROUND_Y - 50],
+    ['chimney', 380],
+  ] as const) {
+    const game = createGameState()
+    game.player.y = y
+    game.hazards = [
+      makeHazard(
+        kind,
+        game.scroll + game.player.x - 5,
+        kind === 'tree' ? GROUND_Y : y,
+      ),
+    ]
+
+    const events = updateGame(game, 0.02)
+
+    assert.equal(events.filter((event) => event.type === 'hit').length, 1)
+    assert.equal(game.hearts, MAX_HEARTS - 1)
+    assert.ok(game.player.crashSeconds > 0)
+    assert.ok(game.effects.some((effect) => effect.type === 'hit'))
+    updateGame(game, PLAYER_CRASH_DURATION)
+    assert.equal(game.player.crashSeconds, 0)
+    assert.equal(game.hearts, MAX_HEARTS - 1)
+  }
 })
 
 test('solid buildings use world coordinates while the camera scrolls', () => {
@@ -203,6 +251,28 @@ test('solid buildings use world coordinates while the camera scrolls', () => {
   }
   assert.equal(game.hearts, MAX_HEARTS - 1)
   assert.match(game.feedback, /Building collision/)
+})
+
+test('diagonal movement remains collision-safe as camera and player move', () => {
+  const game = createGameState()
+  game.scroll = 500
+  game.player.y = 265
+  game.hazards = [
+    makeHazard(
+      'tree',
+      game.scroll + game.player.x - 5 + 245,
+      GROUND_Y,
+    ),
+  ]
+
+  const events = updateGame(game, 0.9, {
+    ...idle,
+    right: true,
+    down: true,
+  })
+
+  assert.equal(events.filter((event) => event.type === 'hit').length, 1)
+  assert.equal(game.hearts, MAX_HEARTS - 1)
 })
 
 test('successful deliveries award grade-based points only at the destination', () => {
@@ -350,6 +420,34 @@ test('the route takes about 90 seconds and requires both the finish and a delive
   assert.deepEqual(updateGame(game, 1), [])
 })
 
+test('the full hazard route stays navigable and completes with a final gift', () => {
+  const game = createGameState()
+  let dropped = false
+  for (let frame = 0; frame < LEVEL_DURATION_SECONDS * 60; frame += 1) {
+    const time = game.elapsedSeconds
+    const input =
+      time < 1.8
+        ? { ...idle, up: true }
+        : time >= 86.8
+          ? { ...idle, right: true }
+          : idle
+    updateGame(game, 1 / 60, input)
+    if (!dropped && game.elapsedSeconds >= 89.1) {
+      dropped = dropPresent(game)
+    }
+    if (game.levelComplete || game.gameOver) {
+      break
+    }
+  }
+
+  assert.equal(dropped, true)
+  assert.equal(game.levelComplete, true)
+  assert.equal(game.gameOver, false)
+  assert.equal(game.deliveries, 1)
+  assert.equal(game.hearts, MAX_HEARTS)
+  assert.ok(Math.abs(game.elapsedSeconds - LEVEL_DURATION_SECONDS) < 0.02)
+})
+
 test('a delivery before the end does not complete the run', () => {
   const game = createGameState()
   game.hazards.forEach((hazard) => (hazard.triggered = true))
@@ -363,9 +461,14 @@ test('a delivery before the end does not complete the run', () => {
 
 test('a failed run can be restarted with clean state', () => {
   const game = createGameState()
-  game.hearts = 0
+  game.hearts = 1
+  game.hazards = [
+    makeHazard('bird', game.player.x - 5, game.player.y),
+  ]
   updateGame(game, 0.02)
-  assert.equal(game.gameOver, true)
+  assert.equal(game.hearts, 0)
+  assert.equal(game.gameOver, false)
+  assert.ok(game.finalCrashSeconds > 0)
 
   const restarted = createGameState()
   assert.equal(restarted.hearts, MAX_HEARTS)
@@ -376,6 +479,32 @@ test('a failed run can be restarted with clean state', () => {
   assert.deepEqual(restarted.presents, [])
 })
 
+test('the final crash pauses, then completes before game over', () => {
+  const game = createGameState()
+  game.hearts = 1
+  game.hazards = [
+    makeHazard('tree', game.player.x - 5, GROUND_Y),
+  ]
+  game.player.y = GROUND_Y - 50
+
+  const hit = updateGame(game, 0.02)
+  assert.equal(hit[0]?.type, 'hit')
+  assert.equal(game.hearts, 0)
+  assert.equal(game.gameOver, false)
+
+  setPaused(game, true)
+  const remaining = game.finalCrashSeconds
+  updateGame(game, FINAL_CRASH_SECONDS)
+  assert.equal(game.finalCrashSeconds, remaining)
+  assert.equal(game.gameOver, false)
+
+  setPaused(game, false)
+  const end = updateGame(game, FINAL_CRASH_SECONDS)
+  assert.equal(game.gameOver, true)
+  assert.equal(game.finalCrashSeconds, 0)
+  assert.equal(end.at(-1)?.type, 'game-over')
+})
+
 test('hazards are deterministic and spaced to avoid stacked collisions', () => {
   const first = createGameState().hazards
   const second = createGameState().hazards
@@ -383,13 +512,16 @@ test('hazards are deterministic and spaced to avoid stacked collisions', () => {
   assert.ok(
     first.every(
       (hazard, index) =>
-        index === 0 || hazard.worldX - first[index - 1]!.worldX >= 600,
+        index === 0 || hazard.worldX - first[index - 1]!.worldX >= 450,
     ),
   )
   assert.deepEqual(
     new Set(first.map((hazard) => hazard.kind)),
-    new Set(['cloud', 'bird', 'rooftop', 'building']),
+    new Set(['cloud', 'bird', 'rooftop', 'building', 'tree', 'chimney']),
   )
+  assert.equal(first[1]!.worldX - first[0]!.worldX, 520)
+  assert.equal(first[13]!.worldX - first[12]!.worldX, 450)
+  assert.ok(first.at(-1)!.worldX < DESTINATION_WORLD_X - 700)
 })
 
 test('world progression uses the same camera distance as the London destination', () => {
