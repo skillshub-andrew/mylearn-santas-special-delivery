@@ -1,0 +1,495 @@
+export const GAME_WIDTH = 1000
+export const GAME_HEIGHT = 560
+export const SANTA_X = 220
+export const DROP_OFFSET_X = 42
+export const ROOF_Y = 424
+export const TARGET_WIDTH = 190
+export const DESTINATION_WORLD_X = 11100
+export const TARGET_SCREEN_CENTER = 600
+export const MAX_CAMERA_X =
+  DESTINATION_WORLD_X + TARGET_WIDTH / 2 - TARGET_SCREEN_CENTER
+export const LEVEL_WORLD_LENGTH = MAX_CAMERA_X + GAME_WIDTH
+export const LEVEL_DURATION_SECONDS = 90
+export const CAMERA_SPEED = MAX_CAMERA_X / LEVEL_DURATION_SECONDS
+export const MAX_HEARTS = 3
+export const INVULNERABILITY_SECONDS = 1.5
+export const DROP_COOLDOWN = 0.55
+export const MAX_ACTIVE_PRESENTS = 3
+
+const PLAYER_MIN_X = 110
+const PLAYER_MAX_X = 700
+const PLAYER_MIN_Y = 105
+const PLAYER_MAX_Y = 395
+const PLAYER_SPEED = 275
+const PLAYER_ACCELERATION = 1050
+const PLAYER_DECELERATION = 1250
+const GRAVITY = 720
+const FIXED_STEP = 1 / 60
+const HITBOX_HALF_WIDTH = 39
+const HITBOX_HALF_HEIGHT = 26
+
+export interface InputState {
+  up: boolean
+  down: boolean
+  left: boolean
+  right: boolean
+}
+
+export interface Player {
+  x: number
+  y: number
+  velocityX: number
+  velocityY: number
+  slowSeconds: number
+  invulnerableSeconds: number
+}
+
+export interface Present {
+  worldX: number
+  y: number
+  velocityY: number
+}
+
+export type HazardKind = 'cloud' | 'bird' | 'rooftop'
+
+export interface Hazard {
+  id: number
+  kind: HazardKind
+  worldX: number
+  y: number
+  amplitude: number
+  frequency: number
+  phase: number
+  triggered: boolean
+}
+
+export interface GameEffect {
+  worldX: number
+  y: number
+  age: number
+  duration: number
+  type: 'delivery' | 'miss' | 'hit' | 'cloud'
+}
+
+export type DeliveryGrade = 'perfect' | 'successful' | 'assisted' | 'miss'
+
+export interface GameState {
+  player: Player
+  targetX: number
+  scroll: number
+  elapsedSeconds: number
+  progress: number
+  phase: 'introduction' | 'journey' | 'final approach'
+  paused: boolean
+  levelComplete: boolean
+  gameOver: boolean
+  score: number
+  deliveries: number
+  hearts: number
+  lastDropSeconds: number
+  feedback: string
+  feedbackSeconds: number
+  presents: Present[]
+  hazards: Hazard[]
+  effects: GameEffect[]
+}
+
+export type GameEvent =
+  | { type: 'delivery'; grade: Exclude<DeliveryGrade, 'miss'>; score: number; deliveries: number }
+  | { type: 'miss' }
+  | { type: 'hit'; hearts: number; hazard: HazardKind }
+  | { type: 'cloud'; slowSeconds: number }
+  | { type: 'level-complete' }
+  | { type: 'game-over' }
+
+const HAZARD_LAYOUT: Array<{
+  kind: HazardKind
+  y: number
+  amplitude: number
+  frequency: number
+}> = [
+  { kind: 'cloud', y: 205, amplitude: 0, frequency: 0 },
+  { kind: 'bird', y: 175, amplitude: 44, frequency: 1.8 },
+  { kind: 'rooftop', y: 365, amplitude: 0, frequency: 0 },
+  { kind: 'cloud', y: 285, amplitude: 0, frequency: 0 },
+  { kind: 'bird', y: 270, amplitude: 53, frequency: 1.5 },
+  { kind: 'rooftop', y: 355, amplitude: 0, frequency: 0 },
+  { kind: 'cloud', y: 195, amplitude: 0, frequency: 0 },
+  { kind: 'bird', y: 190, amplitude: 47, frequency: 1.7 },
+  { kind: 'rooftop', y: 368, amplitude: 0, frequency: 0 },
+  { kind: 'cloud', y: 275, amplitude: 0, frequency: 0 },
+  { kind: 'bird', y: 265, amplitude: 50, frequency: 1.6 },
+  { kind: 'rooftop', y: 360, amplitude: 0, frequency: 0 },
+  { kind: 'cloud', y: 205, amplitude: 0, frequency: 0 },
+  { kind: 'bird', y: 180, amplitude: 42, frequency: 1.9 },
+]
+
+export function createHazards(): Hazard[] {
+  let worldX = 1150
+  return HAZARD_LAYOUT.map((layout, index) => {
+    if (index > 0) {
+      worldX += 790 - (index - 1) * 15
+    }
+    return {
+      id: index,
+      ...layout,
+      worldX,
+      phase: index * 1.73,
+      triggered: false,
+    }
+  })
+}
+
+export function createGameState(): GameState {
+  return {
+    player: {
+      x: SANTA_X,
+      y: 245,
+      velocityX: 0,
+      velocityY: 0,
+      slowSeconds: 0,
+      invulnerableSeconds: 0,
+    },
+    targetX: DESTINATION_WORLD_X,
+    scroll: 0,
+    elapsedSeconds: 0,
+    progress: 0,
+    phase: 'introduction',
+    paused: false,
+    levelComplete: false,
+    gameOver: false,
+    score: 0,
+    deliveries: 0,
+    hearts: MAX_HEARTS,
+    lastDropSeconds: Number.NEGATIVE_INFINITY,
+    feedback: '',
+    feedbackSeconds: 0,
+    presents: [],
+    hazards: createHazards(),
+    effects: [],
+  }
+}
+
+export function updatePlayer(
+  player: Player,
+  input: InputState,
+  deltaSeconds: number,
+): void {
+  const horizontal = Number(input.right) - Number(input.left)
+  const vertical = Number(input.down) - Number(input.up)
+  const inputLength = Math.hypot(horizontal, vertical)
+  const inputX = inputLength > 0 ? horizontal / inputLength : 0
+  const inputY = inputLength > 0 ? vertical / inputLength : 0
+  const speedScale = player.slowSeconds > 0 ? 0.62 : 1
+  const targetVelocityX = inputX * PLAYER_SPEED * speedScale
+  const targetVelocityY = inputY * PLAYER_SPEED * speedScale
+  const acceleration = inputLength > 0 ? PLAYER_ACCELERATION : PLAYER_DECELERATION
+  const differenceX = targetVelocityX - player.velocityX
+  const differenceY = targetVelocityY - player.velocityY
+  const differenceLength = Math.hypot(differenceX, differenceY)
+  const maxChange = acceleration * deltaSeconds
+
+  if (differenceLength <= maxChange || differenceLength === 0) {
+    player.velocityX = targetVelocityX
+    player.velocityY = targetVelocityY
+  } else {
+    player.velocityX += (differenceX / differenceLength) * maxChange
+    player.velocityY += (differenceY / differenceLength) * maxChange
+  }
+
+  player.x = clamp(
+    player.x + player.velocityX * deltaSeconds,
+    PLAYER_MIN_X,
+    PLAYER_MAX_X,
+  )
+  player.y = clamp(
+    player.y + player.velocityY * deltaSeconds,
+    PLAYER_MIN_Y,
+    PLAYER_MAX_Y,
+  )
+  if (player.slowSeconds > 0) {
+    player.slowSeconds = Math.max(0, player.slowSeconds - deltaSeconds)
+  }
+  if (player.invulnerableSeconds > 0) {
+    player.invulnerableSeconds = Math.max(
+      0,
+      player.invulnerableSeconds - deltaSeconds,
+    )
+  }
+}
+
+export function classifyDelivery(
+  presentWorldX: number,
+  destinationWorldX = DESTINATION_WORLD_X,
+): DeliveryGrade {
+  const offset = Math.abs(presentWorldX - (destinationWorldX + TARGET_WIDTH / 2))
+  if (offset <= 22) {
+    return 'perfect'
+  }
+  if (offset <= 57) {
+    return 'successful'
+  }
+  if (offset <= 92) {
+    return 'assisted'
+  }
+  return 'miss'
+}
+
+export function getHazardY(hazard: Hazard, elapsedSeconds: number): number {
+  return (
+    hazard.y +
+    (hazard.amplitude > 0
+      ? Math.sin(elapsedSeconds * hazard.frequency + hazard.phase) *
+        hazard.amplitude
+      : 0)
+  )
+}
+
+export function dropPresent(state: GameState): boolean {
+  if (
+    state.paused ||
+    state.levelComplete ||
+    state.gameOver ||
+    state.elapsedSeconds - state.lastDropSeconds < DROP_COOLDOWN ||
+    state.presents.length >= MAX_ACTIVE_PRESENTS
+  ) {
+    return false
+  }
+  state.lastDropSeconds = state.elapsedSeconds
+  state.presents.push({
+    worldX: state.scroll + state.player.x + DROP_OFFSET_X,
+    y: state.player.y + 17,
+    velocityY: 80,
+  })
+  state.feedback = 'Gift away!'
+  state.feedbackSeconds = 1
+  return true
+}
+
+export function updateGame(
+  state: GameState,
+  deltaSeconds: number,
+  input: InputState = EMPTY_INPUT,
+): GameEvent[] {
+  if (state.paused || state.levelComplete || state.gameOver) {
+    return []
+  }
+
+  const events: GameEvent[] = []
+  let remaining = Math.max(deltaSeconds, 0)
+  while (remaining > 0) {
+    const delta = Math.min(remaining, FIXED_STEP)
+    remaining -= delta
+    updateStep(state, delta, input, events)
+    if (state.levelComplete || state.gameOver) {
+      break
+    }
+  }
+  return events
+}
+
+function updateStep(
+  state: GameState,
+  delta: number,
+  input: InputState,
+  events: GameEvent[],
+): void {
+  state.elapsedSeconds += delta
+  updatePlayer(state.player, input, delta)
+  updateWorldProgress(state, delta)
+  updateEffects(state, delta)
+  updatePresents(state, delta, events)
+  updateHazards(state, events)
+
+  if (state.hearts <= 0) {
+    state.gameOver = true
+    state.feedback = 'Santa needs a rest — try the route again!'
+    state.feedbackSeconds = Number.POSITIVE_INFINITY
+    events.push({ type: 'game-over' })
+    return
+  }
+
+  if (state.progress >= 1 && state.deliveries > 0) {
+    state.levelComplete = true
+    state.feedback = 'London delivery complete!'
+    state.feedbackSeconds = Number.POSITIVE_INFINITY
+    events.push({ type: 'level-complete' })
+    return
+  }
+
+  if (state.feedbackSeconds > 0 && Number.isFinite(state.feedbackSeconds)) {
+    state.feedbackSeconds = Math.max(0, state.feedbackSeconds - delta)
+    if (state.feedbackSeconds === 0) {
+      state.feedback = ''
+    }
+  }
+}
+
+function updateWorldProgress(state: GameState, delta: number): void {
+  state.scroll = Math.min(state.scroll + CAMERA_SPEED * delta, MAX_CAMERA_X)
+  state.progress = state.scroll / MAX_CAMERA_X
+  state.targetX = DESTINATION_WORLD_X - state.scroll
+  state.phase =
+    state.progress < 0.16
+      ? 'introduction'
+      : state.progress < 0.78
+        ? 'journey'
+        : 'final approach'
+}
+
+function updatePresents(
+  state: GameState,
+  delta: number,
+  events: GameEvent[],
+): void {
+  for (let index = state.presents.length - 1; index >= 0; index -= 1) {
+    const present = state.presents[index]
+    if (!present) {
+      continue
+    }
+    const previousY = present.y
+    present.velocityY += GRAVITY * delta
+    present.y += present.velocityY * delta
+
+    if (previousY < ROOF_Y && present.y >= ROOF_Y) {
+      const grade = classifyDelivery(present.worldX)
+      if (grade === 'miss') {
+        state.feedback = 'Missed the MO rooftop — keep trying!'
+        state.feedbackSeconds = 2
+        state.effects.push({
+          worldX: present.worldX,
+          y: ROOF_Y,
+          age: 0,
+          duration: 0.45,
+          type: 'miss',
+        })
+        events.push({ type: 'miss' })
+      } else {
+        const points =
+          grade === 'perfect' ? 150 : grade === 'successful' ? 100 : 50
+        state.score += points
+        state.deliveries += 1
+        state.feedback =
+          grade === 'perfect'
+            ? `Perfect MO delivery! +${points}`
+            : grade === 'assisted'
+              ? `Assisted MO delivery! +${points}`
+              : `MO delivery! +${points}`
+        state.feedbackSeconds = 2.4
+        state.effects.push({
+          worldX: DESTINATION_WORLD_X + TARGET_WIDTH / 2,
+          y: ROOF_Y - 6,
+          age: 0,
+          duration: 0.8,
+          type: 'delivery',
+        })
+        events.push({
+          type: 'delivery',
+          grade,
+          score: state.score,
+          deliveries: state.deliveries,
+        })
+      }
+      state.presents.splice(index, 1)
+      continue
+    }
+
+    if (present.y > GAME_HEIGHT + 24) {
+      state.presents.splice(index, 1)
+    }
+  }
+}
+
+function updateHazards(
+  state: GameState,
+  events: GameEvent[],
+): void {
+  const playerWorldX = state.scroll + state.player.x - 5
+  for (const hazard of state.hazards) {
+    if (hazard.triggered || hazard.worldX < state.scroll - 120) {
+      continue
+    }
+    if (hazard.worldX > state.scroll + GAME_WIDTH + 120) {
+      continue
+    }
+
+    const hazardY = getHazardY(hazard, state.elapsedSeconds)
+    const horizontalDistance = Math.abs(hazard.worldX - playerWorldX)
+    const verticalDistance = Math.abs(hazardY - state.player.y)
+
+    if (hazard.kind === 'cloud') {
+      if (horizontalDistance < 78 && verticalDistance < 54) {
+        hazard.triggered = true
+        state.player.slowSeconds = 2.2
+        state.feedback = 'Snow cloud! Santa is slowed.'
+        state.feedbackSeconds = 1.5
+        state.effects.push({
+          worldX: hazard.worldX,
+          y: hazardY,
+          age: 0,
+          duration: 0.7,
+          type: 'cloud',
+        })
+        events.push({ type: 'cloud', slowSeconds: 2.2 })
+      }
+      continue
+    }
+
+    const horizontalLimit = hazard.kind === 'bird' ? 32 : 40
+    const verticalLimit = hazard.kind === 'bird' ? 25 : 31
+    if (
+      horizontalDistance <= HITBOX_HALF_WIDTH + horizontalLimit &&
+      verticalDistance <= HITBOX_HALF_HEIGHT + verticalLimit &&
+      state.player.invulnerableSeconds <= 0
+    ) {
+      hazard.triggered = true
+      state.hearts = Math.max(0, state.hearts - 1)
+      state.player.invulnerableSeconds = INVULNERABILITY_SECONDS
+      state.feedback =
+        hazard.kind === 'bird'
+          ? 'Watch out for the birds!'
+          : 'Rooftop obstacle! Watch your altitude.'
+      state.feedbackSeconds = 1.5
+      state.effects.push({
+        worldX: playerWorldX,
+        y: state.player.y,
+        age: 0,
+        duration: 0.55,
+        type: 'hit',
+      })
+      events.push({ type: 'hit', hearts: state.hearts, hazard: hazard.kind })
+    }
+  }
+
+}
+
+function updateEffects(state: GameState, delta: number): void {
+  for (let index = state.effects.length - 1; index >= 0; index -= 1) {
+    const effect = state.effects[index]
+    if (!effect) {
+      continue
+    }
+    effect.age += delta
+    if (effect.age >= effect.duration) {
+      state.effects.splice(index, 1)
+    }
+  }
+}
+
+export function setPaused(state: GameState, paused: boolean): void {
+  if (state.levelComplete || state.gameOver) {
+    return
+  }
+  state.paused = paused
+}
+
+export const EMPTY_INPUT: InputState = {
+  up: false,
+  down: false,
+  left: false,
+  right: false,
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value))
+}

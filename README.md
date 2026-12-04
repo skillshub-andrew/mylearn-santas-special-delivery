@@ -1,1 +1,37 @@
 # mylearn-santas-special-delivery
+
+The Gift of Learning: a standalone Phase 1 game prototype featuring a playable
+side-scrolling London delivery run. It is separate from the 12 Days of myLearn
+application.
+
+## Development
+
+Install dependencies and start the Vite development server:
+
+```sh
+npm install
+npm run dev
+```
+
+The server listens on port 5173 and binds to all network interfaces, so it can
+be accessed through GitHub Codespaces port forwarding.
+
+Use **Play game** to start the approximately 90-second London run. Fly Santa in
+four directions with **W/A/S/D** or the **arrow keys**; movement has momentum,
+so ease off early when changing direction. **Space** drops a present, **P** or
+**Escape** pauses/resumes, and **R** restarts. Gifts score more when they land
+near the centre of the unique MO rooftop at the end of the route. Dodge moving
+birds and rooftop obstacles; snow clouds slow Santa. Three hearts are available
+for the run.
+
+Run a production build with:
+
+```sh
+npm run build
+```
+
+Run the gameplay logic checks with:
+
+```sh
+npm test
+```
