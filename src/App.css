@@ -17,34 +17,6 @@
   margin-bottom: 8px;
 }
 
-.brand-lockup {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 195px;
-}
-
-.brand-monogram {
-  display: grid;
-  place-items: center;
-  width: 43px;
-  height: 43px;
-  border-radius: 12px;
-  color: #00006c;
-  background: #87edd2;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.8px;
-}
-
-.brand-name {
-  border-left: 3px solid #87edd2;
-  padding-left: 9px;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.15;
-}
-
 .experience-label {
   display: flex;
   align-items: center;
@@ -74,7 +46,7 @@
   width: 100%;
   overflow: hidden;
   margin-inline: auto;
-  border: 1px solid rgba(135, 237, 210, 0.5);
+  border: 0;
   border-radius: 21px;
   background: #080c49;
   box-shadow:
@@ -83,14 +55,14 @@
 }
 
 .game-panel--title {
-  width: min(100%, calc(178.57dvh - 200px));
+  width: 100%;
 }
 
 .game-panel--playing,
 .game-panel--paused,
 .game-panel--complete {
   position: relative;
-  width: min(100%, calc(178.57dvh - 238px));
+  width: 100%;
   aspect-ratio: 25 / 14;
 }
 
@@ -152,9 +124,11 @@
   touch-action: manipulation;
 }
 
-.game-canvas:focus-visible {
-  outline: 3px solid #87edd2;
-  outline-offset: -5px;
+.game-panel:has(.game-canvas:focus-visible) .level-name strong {
+  text-decoration: underline;
+  text-decoration-color: #87edd2;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
 }
 
 .title-overlay {
@@ -649,23 +623,6 @@
     margin-bottom: 11px;
   }
 
-  .brand-lockup {
-    gap: 6px;
-    min-width: 132px;
-  }
-
-  .brand-monogram {
-    width: 36px;
-    height: 36px;
-    border-radius: 10px;
-    font-size: 12px;
-  }
-
-  .brand-name {
-    padding-left: 6px;
-    font-size: 10px;
-  }
-
   .experience-label {
     gap: 4px;
     font-size: 11px;
@@ -951,10 +908,6 @@
 }
 
 @media (max-width: 430px) {
-  .brand-lockup {
-    min-width: auto;
-  }
-
   .phase-label {
     display: none;
   }

@@ -1,3 +1,9 @@
+import {
+  BUILDING_VARIANTS,
+  createBuildingCollisionBoxes,
+  createLondonStreetLayout,
+} from './londonStreet.ts'
+
 export const GAME_WIDTH = 1000
 export const GAME_HEIGHT = 560
 export const GROUND_Y = 510
@@ -16,7 +22,10 @@ export const MAX_HEARTS = 3
 export const INVULNERABILITY_SECONDS = 1.5
 export const DROP_COOLDOWN = 0.55
 export const MAX_ACTIVE_PRESENTS = 3
-export const BIRD_RENDER_SCALE = 2
+export const BIRD_RENDER_SCALE = 1.1
+export const PLAYER_RENDER_SCALE = 0.65
+export const PLAYER_HITBOX_HALF_WIDTH = 39 * (PLAYER_RENDER_SCALE / 0.9)
+export const PLAYER_HITBOX_HALF_HEIGHT = 26 * (PLAYER_RENDER_SCALE / 0.9)
 export const PLAYER_CRASH_DURATION = 0.62
 export const FINAL_CRASH_SECONDS = 1.15
 
@@ -29,9 +38,6 @@ const PLAYER_ACCELERATION = 1050
 const PLAYER_DECELERATION = 1250
 const GRAVITY = 720
 const FIXED_STEP = 1 / 60
-const HITBOX_HALF_WIDTH = 39
-const HITBOX_HALF_HEIGHT = 26
-
 export interface InputState {
   up: boolean
   down: boolean
@@ -80,7 +86,17 @@ export interface Hazard {
   phase: number
   triggered: boolean
   collisionBoxes: CollisionBox[]
+  buildingVariant?: number
+  buildingSeed?: number
+  renderScale?: number
+  parentBuildingSeed?: number
+  touching?: boolean
+  bird?: BirdState
 }
+
+export type BirdState =
+  | { status: 'flying' }
+  | { status: 'falling'; velocityY: number; angle: number; wing: number }
 
 export interface GameEffect {
   worldX: number
@@ -145,12 +161,6 @@ const BIRD_COLLISION_BOXES: CollisionBox[] = [
 const ROOFTOP_COLLISION_BOXES: CollisionBox[] = [
   { left: -34, right: 34, top: -25, bottom: 25 },
 ]
-const BUILDING_COLLISION_BOXES: CollisionBox[] = [
-  { left: -17, right: 17, top: -180, bottom: -166 },
-  { left: -41, right: 41, top: -166, bottom: -154 },
-  { left: -63, right: 63, top: -154, bottom: -142 },
-  { left: -56, right: 56, top: -142, bottom: 0 },
-]
 const TREE_COLLISION_BOXES: CollisionBox[] = [
   { left: -10, right: 10, top: -122, bottom: -84 },
   { left: -21, right: 21, top: -91, bottom: -47 },
@@ -162,45 +172,107 @@ const CHIMNEY_COLLISION_BOXES: CollisionBox[] = [
 ]
 
 const HAZARD_LAYOUT: Array<
-  Omit<Hazard, 'id' | 'worldX' | 'phase' | 'triggered'>
+  Omit<Hazard, 'id' | 'triggered'>
 > = [
-  { kind: 'cloud', y: 205, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
-  { kind: 'bird', y: 175, amplitude: 44, frequency: 1.8, collisionBoxes: BIRD_COLLISION_BOXES },
-  { kind: 'chimney', y: 380, amplitude: 0, frequency: 0, collisionBoxes: CHIMNEY_COLLISION_BOXES },
-  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
-  { kind: 'bird', y: 270, amplitude: 53, frequency: 1.5, collisionBoxes: BIRD_COLLISION_BOXES },
-  { kind: 'cloud', y: 285, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
-  { kind: 'building', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: BUILDING_COLLISION_BOXES },
-  { kind: 'bird', y: 190, amplitude: 47, frequency: 1.7, collisionBoxes: BIRD_COLLISION_BOXES },
-  { kind: 'chimney', y: 365, amplitude: 0, frequency: 0, collisionBoxes: CHIMNEY_COLLISION_BOXES },
-  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
-  { kind: 'cloud', y: 195, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
-  { kind: 'bird', y: 265, amplitude: 50, frequency: 1.6, collisionBoxes: BIRD_COLLISION_BOXES },
-  { kind: 'building', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: BUILDING_COLLISION_BOXES },
-  { kind: 'chimney', y: 375, amplitude: 0, frequency: 0, collisionBoxes: CHIMNEY_COLLISION_BOXES },
-  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
-  { kind: 'bird', y: 180, amplitude: 42, frequency: 1.9, collisionBoxes: BIRD_COLLISION_BOXES },
-  { kind: 'cloud', y: 275, amplitude: 0, frequency: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
-  { kind: 'bird', y: 240, amplitude: 39, frequency: 1.7, collisionBoxes: BIRD_COLLISION_BOXES },
-  { kind: 'tree', y: GROUND_Y, amplitude: 0, frequency: 0, collisionBoxes: TREE_COLLISION_BOXES },
-  { kind: 'rooftop', y: 398, amplitude: 0, frequency: 0, collisionBoxes: ROOFTOP_COLLISION_BOXES },
+  { kind: 'cloud', worldX: 1050, y: 205, amplitude: 0, frequency: 0, phase: 0, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 1570, y: 175, amplitude: 44, frequency: 1.8, phase: 1.73, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 2610, y: 270, amplitude: 53, frequency: 1.5, phase: 5.19, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'cloud', worldX: 3130, y: 285, amplitude: 0, frequency: 0, phase: 6.92, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 3650, y: 190, amplitude: 47, frequency: 1.7, phase: 8.65, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'cloud', worldX: 4630, y: 195, amplitude: 0, frequency: 0, phase: 12.11, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 5120, y: 265, amplitude: 50, frequency: 1.6, phase: 13.84, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 6100, y: 180, amplitude: 42, frequency: 1.9, phase: 17.3, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'cloud', worldX: 6590, y: 275, amplitude: 0, frequency: 0, phase: 19.03, collisionBoxes: CLOUD_COLLISION_BOXES },
+  { kind: 'bird', worldX: 7080, y: 240, amplitude: 39, frequency: 1.7, phase: 20.76, collisionBoxes: BIRD_COLLISION_BOXES },
+  { kind: 'rooftop', worldX: 7530, y: 398, amplitude: 0, frequency: 0, phase: 22.49, collisionBoxes: ROOFTOP_COLLISION_BOXES },
 ]
 
+const STREET_LAYOUT = createLondonStreetLayout(
+  DESTINATION_WORLD_X - TARGET_WIDTH / 2 - 160,
+)
+export const STREET_BUILDINGS = STREET_LAYOUT.buildings
+
 export function createHazards(): Hazard[] {
-  let worldX = 1050
-  return HAZARD_LAYOUT.map((layout, index) => {
-    if (index > 0) {
-      worldX += index <= 5 ? 520 : index <= 12 ? 490 : 450
+  const hazards: Hazard[] = STREET_BUILDINGS.map((building) => {
+    const variant = BUILDING_VARIANTS[building.variantIndex]
+    if (!variant) {
+      throw new Error(`Unknown London building variant: ${building.variantIndex}`)
     }
     return {
-      id: index,
-      ...layout,
-      collisionBoxes: layout.collisionBoxes.map((box) => ({ ...box })),
-      worldX,
-      phase: index * 1.73,
+      id: 0,
+      kind: 'building',
+      worldX: building.worldX,
+      y: GROUND_Y,
+      amplitude: 0,
+      frequency: 0,
+      phase: 0,
       triggered: false,
+      collisionBoxes: createBuildingCollisionBoxes(variant),
+      buildingVariant: building.variantIndex,
+      buildingSeed: building.seed,
     }
   })
+
+  for (const gap of STREET_LAYOUT.treeGaps) {
+    hazards.push({
+      id: 0,
+      kind: 'tree',
+      worldX: gap.worldX,
+      y: GROUND_Y,
+      amplitude: 0,
+      frequency: 0,
+      phase: 0,
+      triggered: false,
+      collisionBoxes: TREE_COLLISION_BOXES.map((box) => ({
+        left: box.left * gap.scale,
+        right: box.right * gap.scale,
+        top: box.top * gap.scale,
+        bottom: box.bottom * gap.scale,
+      })),
+      renderScale: gap.scale,
+    })
+  }
+
+  for (const building of STREET_BUILDINGS) {
+    const variant = BUILDING_VARIANTS[building.variantIndex]
+    if (!variant) {
+      throw new Error(`Unknown London building variant: ${building.variantIndex}`)
+    }
+    const roofOffset =
+      variant.roofline === 'mansard' ? -29
+        : variant.roofline === 'stepped' ? -20
+          : variant.roofline === 'shop' ? 7
+            : null
+    if (roofOffset === null) {
+      continue
+    }
+    hazards.push({
+      id: 0,
+      kind: 'chimney',
+      worldX: building.worldX,
+      y: GROUND_Y - variant.height + roofOffset,
+      amplitude: 0,
+      frequency: 0,
+      phase: 0,
+      triggered: false,
+      collisionBoxes: CHIMNEY_COLLISION_BOXES.map((box) => ({ ...box })),
+      parentBuildingSeed: building.seed,
+    })
+  }
+
+  for (const layout of HAZARD_LAYOUT) {
+    hazards.push({
+      id: 0,
+      ...layout,
+      collisionBoxes: layout.collisionBoxes.map((box) => ({ ...box })),
+      triggered: false,
+      bird: layout.kind === 'bird' ? { status: 'flying' } : undefined,
+    })
+  }
+
+  return hazards
+    .sort((left, right) => left.worldX - right.worldX)
+    .map((hazard, id) => ({ ...hazard, id }))
 }
 
 export function createGameState(): GameState {
@@ -331,6 +403,7 @@ export function collidesWithHazard(
   playerY: number,
   hazard: Hazard,
   hazardY: number,
+  margin = 0,
 ): boolean {
   return hazard.collisionBoxes.some((box) => {
     const left = hazard.worldX + box.left
@@ -338,10 +411,10 @@ export function collidesWithHazard(
     const top = hazardY + box.top
     const bottom = hazardY + box.bottom
     return (
-      playerX + HITBOX_HALF_WIDTH > left &&
-      playerX - HITBOX_HALF_WIDTH < right &&
-      playerY + HITBOX_HALF_HEIGHT > top &&
-      playerY - HITBOX_HALF_HEIGHT < bottom
+      playerX + PLAYER_HITBOX_HALF_WIDTH + margin > left &&
+      playerX - PLAYER_HITBOX_HALF_WIDTH - margin < right &&
+      playerY + PLAYER_HITBOX_HALF_HEIGHT + margin > top &&
+      playerY - PLAYER_HITBOX_HALF_HEIGHT - margin < bottom
     )
   })
 }
@@ -400,12 +473,15 @@ function updateStep(
   input: InputState,
   events: GameEvent[],
 ): void {
+  const previousWorldX = state.scroll + state.player.x - 5
+  const previousY = state.player.y
   state.elapsedSeconds += delta
   updatePlayer(state.player, input, delta)
   updateWorldProgress(state, delta)
   updateEffects(state, delta)
   updatePresents(state, delta, events)
-  updateHazards(state, events)
+  updateFallingBirds(state, delta)
+  updateHazards(state, events, previousWorldX, previousY)
 
   if (state.hearts <= 0) {
     state.finalCrashSeconds = FINAL_CRASH_SECONDS
@@ -443,6 +519,7 @@ function updateFinalCrash(
     state.player.invulnerableSeconds - delta,
   )
   updateEffects(state, delta)
+  updateFallingBirds(state, delta)
 
   if (state.finalCrashSeconds === 0) {
     state.gameOver = true
@@ -529,10 +606,15 @@ function updatePresents(
 function updateHazards(
   state: GameState,
   events: GameEvent[],
+  previousWorldX: number,
+  previousY: number,
 ): void {
-  const playerWorldX = state.scroll + state.player.x - 5
   for (const hazard of state.hazards) {
-    if (hazard.triggered || hazard.worldX < state.scroll - 120) {
+    if (
+      hazard.triggered ||
+      hazard.bird?.status === 'falling' ||
+      hazard.worldX < state.scroll - 120
+    ) {
       continue
     }
     if (hazard.worldX > state.scroll + GAME_WIDTH + 120) {
@@ -540,6 +622,15 @@ function updateHazards(
     }
 
     const hazardY = getHazardY(hazard, state.elapsedSeconds)
+    const playerWorldX = state.scroll + state.player.x - 5
+    const solid = hazard.kind === 'building' || hazard.kind === 'chimney'
+    if (
+      solid &&
+      hazard.touching &&
+      !collidesWithHazard(playerWorldX, state.player.y, hazard, hazardY, 1)
+    ) {
+      hazard.touching = false
+    }
     const collided = collidesWithHazard(
       playerWorldX,
       state.player.y,
@@ -565,8 +656,28 @@ function updateHazards(
       continue
     }
 
-    if (collided && state.player.invulnerableSeconds <= 0) {
+    if (!collided) {
+      continue
+    }
+
+    const newContact = !solid || !hazard.touching
+    if (solid) {
+      hazard.touching = true
+      resolveSolidCollision(state, hazard, hazardY, previousWorldX, previousY)
+    } else if (hazard.kind === 'bird') {
+      hazard.y = hazardY
+      hazard.amplitude = 0
+      hazard.bird = {
+        status: 'falling',
+        velocityY: 0,
+        angle: 0,
+        wing: Math.sin(state.elapsedSeconds * 10 + hazard.phase) * 5,
+      }
+    } else {
       hazard.triggered = true
+    }
+
+    if (newContact && state.player.invulnerableSeconds <= 0) {
       state.hearts = Math.max(0, state.hearts - 1)
       state.player.invulnerableSeconds = INVULNERABILITY_SECONDS
       state.player.crashSeconds = PLAYER_CRASH_DURATION
@@ -590,8 +701,98 @@ function updateHazards(
         type: 'hit',
       })
       events.push({ type: 'hit', hearts: state.hearts, hazard: hazard.kind })
-    } else if (collided) {
-      hazard.triggered = true
+    }
+  }
+}
+
+function updateFallingBirds(state: GameState, delta: number): void {
+  for (let index = state.hazards.length - 1; index >= 0; index -= 1) {
+    const hazard = state.hazards[index]
+    if (hazard?.bird?.status !== 'falling') {
+      continue
+    }
+    hazard.bird.velocityY += 420 * delta
+    hazard.y += hazard.bird.velocityY * delta
+    hazard.bird.angle += 2.4 * delta
+    if (
+      hazard.y >= GROUND_Y ||
+      hazard.worldX < state.scroll - 120 ||
+      hazard.worldX > state.scroll + GAME_WIDTH + 120
+    ) {
+      state.hazards.splice(index, 1)
+    }
+  }
+}
+
+function resolveSolidCollision(
+  state: GameState,
+  hazard: Hazard,
+  hazardY: number,
+  previousWorldX: number,
+  previousY: number,
+): void {
+  const epsilon = 0.05
+  const worldX = state.scroll + state.player.x - 5
+  const y = state.player.y
+  const intervals = (axis: 'x' | 'y'): Array<{ start: number; end: number }> => {
+    const ranges = hazard.collisionBoxes.flatMap((box) => {
+      const left = hazard.worldX + box.left - PLAYER_HITBOX_HALF_WIDTH
+      const right = hazard.worldX + box.right + PLAYER_HITBOX_HALF_WIDTH
+      const top = hazardY + box.top - PLAYER_HITBOX_HALF_HEIGHT
+      const bottom = hazardY + box.bottom + PLAYER_HITBOX_HALF_HEIGHT
+      if (axis === 'x' && y > top && y < bottom) {
+        return [{ start: left, end: right }]
+      }
+      if (axis === 'y' && worldX > left && worldX < right) {
+        return [{ start: top, end: bottom }]
+      }
+      return []
+    }).sort((a, b) => a.start - b.start)
+    const merged: Array<{ start: number; end: number }> = []
+    for (const range of ranges) {
+      const last = merged.at(-1)
+      if (last && range.start <= last.end) {
+        last.end = Math.max(last.end, range.end)
+      } else {
+        merged.push({ ...range })
+      }
+    }
+    return merged
+  }
+  const candidates: Array<{ axis: 'x' | 'y'; value: number; distance: number; entered: boolean }> = []
+  for (const axis of ['x', 'y'] as const) {
+    const current = axis === 'x' ? worldX : y
+    const previous = axis === 'x' ? previousWorldX : previousY
+    const range = intervals(axis).find((interval) => current > interval.start && current < interval.end)
+    if (!range) {
+      continue
+    }
+    for (const [value, entered] of [
+      [range.start - epsilon, previous <= range.start],
+      [range.end + epsilon, previous >= range.end],
+    ] as const) {
+      const screenValue = axis === 'x' ? value - state.scroll + 5 : value
+      const min = axis === 'x' ? PLAYER_MIN_X : PLAYER_MIN_Y
+      const max = axis === 'x' ? PLAYER_MAX_X : PLAYER_MAX_Y
+      if (screenValue >= min && screenValue <= max) {
+        candidates.push({ axis, value, distance: Math.abs(value - current), entered })
+      }
+    }
+  }
+  candidates.sort((a, b) => Number(b.entered) - Number(a.entered) || a.distance - b.distance)
+  const correction = candidates[0]
+  if (!correction) {
+    return
+  }
+  if (correction.axis === 'x') {
+    state.player.x = correction.value - state.scroll + 5
+    if ((correction.value - worldX) * state.player.velocityX < 0) {
+      state.player.velocityX = 0
+    }
+  } else {
+    state.player.y = correction.value
+    if ((correction.value - y) * state.player.velocityY < 0) {
+      state.player.velocityY = 0
     }
   }
 }

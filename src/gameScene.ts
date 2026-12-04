@@ -6,11 +6,14 @@ import {
   FINAL_CRASH_SECONDS,
   getHazardY,
   LEVEL_WORLD_LENGTH,
+  PLAYER_RENDER_SCALE,
   PLAYER_CRASH_DURATION,
   ROOF_Y,
   TARGET_WIDTH,
 } from './game.ts'
 import type { GameEffect, GameState, Hazard, Present } from './game.ts'
+import { BUILDING_VARIANTS } from './londonStreet.ts'
+import type { BuildingVariant } from './londonStreet.ts'
 
 const COLORS = {
   deepBlue: '#00006c',
@@ -21,89 +24,6 @@ const COLORS = {
   gold: '#ffd35c',
   navy: '#07134d',
 }
-
-type Roofline =
-  | 'gable'
-  | 'mansard'
-  | 'flat'
-  | 'dutch'
-  | 'sawtooth'
-  | 'tower'
-  | 'shop'
-  | 'dome'
-  | 'cottage'
-  | 'bay'
-  | 'art-deco'
-  | 'stepped'
-
-interface BuildingVariant {
-  width: number
-  height: number
-  roofline: Roofline
-  wall: string
-  roof: string
-  trim: string
-  light: 'gold' | 'warm' | 'cool'
-  floors: number
-  columns: number
-  sign?: string
-}
-
-interface StreetBuilding {
-  worldX: number
-  variant: BuildingVariant
-  seed: number
-}
-
-const BUILDING_VARIANTS: BuildingVariant[] = [
-  { width: 124, height: 145, roofline: 'gable', wall: '#293b78', roof: '#101b52', trim: '#91aee7', light: 'gold', floors: 3, columns: 3 },
-  { width: 154, height: 178, roofline: 'mansard', wall: '#344272', roof: '#19254f', trim: '#d3b989', light: 'warm', floors: 4, columns: 4 },
-  { width: 132, height: 121, roofline: 'shop', wall: '#344b82', roof: '#1e2d62', trim: '#f0ce8b', light: 'gold', floors: 2, columns: 3, sign: 'WINTER' },
-  { width: 194, height: 127, roofline: 'sawtooth', wall: '#25386a', roof: '#17254f', trim: '#7890c7', light: 'cool', floors: 2, columns: 5 },
-  { width: 144, height: 166, roofline: 'bay', wall: '#3a4475', roof: '#242a58', trim: '#d2c49e', light: 'warm', floors: 4, columns: 3 },
-  { width: 126, height: 185, roofline: 'dutch', wall: '#3b4b82', roof: '#1d2b63', trim: '#a5b8e4', light: 'gold', floors: 4, columns: 3 },
-  { width: 148, height: 204, roofline: 'tower', wall: '#253970', roof: '#111d4c', trim: '#8fa9dc', light: 'cool', floors: 4, columns: 3 },
-  { width: 178, height: 156, roofline: 'stepped', wall: '#31457d', roof: '#192957', trim: '#a0b7df', light: 'warm', floors: 4, columns: 4 },
-  { width: 140, height: 138, roofline: 'gable', wall: '#493b6c', roof: '#20204e', trim: '#e5c27b', light: 'gold', floors: 3, columns: 3, sign: 'FIR & FROST' },
-  { width: 172, height: 181, roofline: 'dome', wall: '#344576', roof: '#1c285a', trim: '#bac8e3', light: 'cool', floors: 4, columns: 4 },
-  { width: 118, height: 108, roofline: 'cottage', wall: '#33446e', roof: '#17244f', trim: '#d7e5ff', light: 'warm', floors: 2, columns: 2 },
-  { width: 162, height: 174, roofline: 'art-deco', wall: '#293f76', roof: '#121e50', trim: '#e5c77d', light: 'gold', floors: 4, columns: 4 },
-]
-
-const BUILDING_SEQUENCE = (() => {
-  const sequence: number[] = []
-  let seed = 746_321
-  while (sequence.length < 100) {
-    const block = Array.from({ length: BUILDING_VARIANTS.length }, (_, i) => i)
-    for (let index = block.length - 1; index > 0; index -= 1) {
-      seed = (seed * 16807) % 2147483647
-      const swapIndex = seed % (index + 1)
-      ;[block[index], block[swapIndex]] = [block[swapIndex]!, block[index]!]
-    }
-    if (block[0] === sequence.at(-1)) {
-      ;[block[0], block[1]] = [block[1]!, block[0]!]
-    }
-    sequence.push(...block)
-  }
-  return sequence
-})()
-
-const STREET_BUILDINGS: StreetBuilding[] = (() => {
-  let worldX = -160
-  return BUILDING_SEQUENCE.map((variantIndex, seed) => {
-    const variant = BUILDING_VARIANTS[variantIndex]
-    if (!variant) {
-      throw new Error(`Unknown London building variant: ${variantIndex}`)
-    }
-
-    const building = { worldX, variant, seed }
-    worldX += variant.width
-    if (worldX > LEVEL_WORLD_LENGTH + GAME_WIDTH) {
-      return null
-    }
-    return building
-  }).filter((building): building is StreetBuilding => building !== null)
-})()
 
 const DISTANT_TOWERS = [
   { x: -110, width: 68, height: 84 },
@@ -137,7 +57,6 @@ const DISTANT_TOWERS = [
 ]
 
 const DISTANT_PARALLAX = 0.27
-const STREET_PARALLAX = 1
 const TOWER_BRIDGE_WORLD_X = 280
 const BIG_BEN_WORLD_X = 750
 const LONDON_EYE_WORLD_X = 1230
@@ -173,7 +92,6 @@ export function drawGameScene(
   drawBigBen(context, state.scroll)
   drawTowerBridge(context, state.scroll)
   drawLondonEye(context, state.scroll)
-  drawDecorativeStreet(context, state.scroll, state.elapsedSeconds)
   drawHazards(context, state.hazards, state.scroll, state.elapsedSeconds)
   drawSnowbank(context, state.scroll)
   drawRouteMarkers(context, state.scroll, state.elapsedSeconds)
@@ -206,7 +124,11 @@ function drawHazards(
   time: number,
 ): void {
   for (const hazard of hazards) {
-    if (hazard.triggered) {
+    if (
+      hazard.triggered &&
+      hazard.kind !== 'building' &&
+      hazard.kind !== 'chimney'
+    ) {
       continue
     }
     const x = hazard.worldX - cameraX
@@ -235,38 +157,43 @@ function drawHazards(
         context.fill()
       }
     } else if (hazard.kind === 'bird') {
-      const wing = Math.sin(time * 10 + hazard.phase) * 5
+      const falling = hazard.bird?.status === 'falling' ? hazard.bird : null
+      const wing = falling?.wing ?? Math.sin(time * 10 + hazard.phase) * 5
       context.translate(x, y)
+      context.rotate(falling?.angle ?? 0)
       context.scale(BIRD_RENDER_SCALE, BIRD_RENDER_SCALE)
-      context.strokeStyle = '#c9fff3'
-      context.lineWidth = 8
-      context.lineCap = 'round'
+      context.fillStyle = '#d7efff'
+      context.strokeStyle = '#132555'
+      context.lineWidth = 1.5
       context.beginPath()
-      context.moveTo(-20, wing)
-      context.quadraticCurveTo(-8, -11, 0, 0)
-      context.quadraticCurveTo(9, -11, 20, wing)
-      context.stroke()
-      context.strokeStyle = '#101b52'
-      context.lineWidth = 5
-      context.lineCap = 'round'
-      context.beginPath()
-      context.moveTo(-20, wing)
-      context.quadraticCurveTo(-8, -11, 0, 0)
-      context.quadraticCurveTo(9, -11, 20, wing)
-      context.stroke()
-      context.fillStyle = '#ffd36e'
-      context.beginPath()
-      context.moveTo(15, -2)
-      context.lineTo(24, 1)
-      context.lineTo(15, 4)
+      context.moveTo(-8, -1)
+      context.quadraticCurveTo(-13, -7 - wing, -21, -6 - wing)
+      context.quadraticCurveTo(-16, 1, -6, 3)
+      context.closePath()
       context.fill()
+      context.stroke()
       context.fillStyle = '#f5f5f0'
       context.beginPath()
-      context.arc(-4, 1, 2.2, 0, Math.PI * 2)
+      context.ellipse(0, 1, 12, 5, 0, 0, Math.PI * 2)
+      context.arc(10, -2, 4, 0, Math.PI * 2)
+      context.fill()
+      context.stroke()
+      context.fillStyle = '#9ac2dc'
+      context.beginPath()
+      context.moveTo(-4, 0)
+      context.quadraticCurveTo(-10, -4 - wing, -15, -3 - wing)
+      context.quadraticCurveTo(-12, 4, -3, 5)
+      context.closePath()
+      context.fill()
+      context.fillStyle = '#ffd36e'
+      context.beginPath()
+      context.moveTo(13, -3)
+      context.lineTo(20, -1)
+      context.lineTo(13, 1)
       context.fill()
       context.fillStyle = '#101b52'
       context.beginPath()
-      context.arc(-4, 1, 1, 0, Math.PI * 2)
+      context.arc(11, -3, 1, 0, Math.PI * 2)
       context.fill()
     } else if (hazard.kind === 'rooftop') {
       context.fillStyle = '#17265e'
@@ -279,11 +206,20 @@ function drawHazards(
       context.fillStyle = '#e6f0ff'
       context.fillRect(x - 34, y - 25, 68, 4)
     } else if (hazard.kind === 'tree') {
-      drawChristmasTree(context, x, y, hazard.id)
+      drawChristmasTree(context, x, y, hazard.id, hazard.renderScale ?? 1)
     } else if (hazard.kind === 'chimney') {
       drawChimney(context, x, y, hazard.id, time)
     } else {
-      drawSolidBuilding(context, x, y)
+      const building = BUILDING_VARIANTS[hazard.buildingVariant ?? -1]
+      if (building) {
+        drawDecorativeBuilding(
+          context,
+          x - building.width / 2,
+          building,
+          hazard.buildingSeed ?? hazard.id,
+          time,
+        )
+      }
     }
     context.restore()
   }
@@ -294,10 +230,14 @@ function drawChristmasTree(
   x: number,
   baseline: number,
   seed: number,
+  scale: number,
 ): void {
   context.save()
+  context.translate(x, baseline)
+  context.scale(scale, scale)
+  const treeBase = 0
   context.fillStyle = '#79523c'
-  context.fillRect(x - 6, baseline - 23, 12, 23)
+  context.fillRect(-6, treeBase - 23, 12, 23)
 
   for (const tier of [
     { tip: -130, base: -86, halfWidth: 14 },
@@ -306,22 +246,21 @@ function drawChristmasTree(
   ]) {
     context.fillStyle = seed % 2 === 0 ? '#087b6b' : '#0a705f'
     context.beginPath()
-    context.moveTo(x, baseline + tier.tip)
-    context.lineTo(x - tier.halfWidth, baseline + tier.base)
-    context.lineTo(x + tier.halfWidth, baseline + tier.base)
+    context.moveTo(0, treeBase + tier.tip)
+    context.lineTo(-tier.halfWidth, treeBase + tier.base)
+    context.lineTo(tier.halfWidth, treeBase + tier.base)
     context.closePath()
     context.fill()
     context.strokeStyle = '#a8f4e3'
     context.lineWidth = 2
     context.beginPath()
-    context.moveTo(x, baseline + tier.tip + 3)
-    context.lineTo(x - tier.halfWidth + 3, baseline + tier.base - 2)
+    context.moveTo(0, treeBase + tier.tip + 3)
+    context.lineTo(-tier.halfWidth + 3, treeBase + tier.base - 2)
     context.stroke()
   }
-
   for (let ornament = 0; ornament < 4; ornament += 1) {
-    const ornamentY = baseline - 42 - ornament * 17
-    const ornamentX = x + (ornament % 2 === 0 ? -12 : 11)
+    const ornamentY = treeBase - 42 - ornament * 17
+    const ornamentX = ornament % 2 === 0 ? -12 : 11
     context.fillStyle = ornament % 2 === seed % 2 ? '#ffd35c' : '#ff7284'
     context.beginPath()
     context.arc(ornamentX, ornamentY, 3.2, 0, Math.PI * 2)
@@ -330,7 +269,7 @@ function drawChristmasTree(
   context.fillStyle = '#ffd35c'
   context.shadowColor = '#ffd35c'
   context.shadowBlur = 7
-  drawFourPointStar(context, x, baseline - 132, 5)
+  drawFourPointStar(context, 0, treeBase - 132, 5)
   context.restore()
 }
 
@@ -364,48 +303,6 @@ function drawChimney(
     context.fill()
   }
   context.globalAlpha = 1
-}
-
-function drawSolidBuilding(
-  context: CanvasRenderingContext2D,
-  x: number,
-  baseline: number,
-): void {
-  const roofline = baseline - 142
-  const roofPeak = baseline - 180
-  context.fillStyle = '#101b52'
-  context.beginPath()
-  context.moveTo(x - 63, roofline)
-  context.lineTo(x, roofPeak)
-  context.lineTo(x + 63, roofline)
-  context.closePath()
-  context.fill()
-  context.fillStyle = '#e6f0ff'
-  context.lineWidth = 3
-  context.beginPath()
-  context.moveTo(x - 60, roofline - 2)
-  context.lineTo(x, roofPeak + 2)
-  context.lineTo(x + 60, roofline - 2)
-  context.strokeStyle = '#e6f0ff'
-  context.stroke()
-
-  const facade = context.createLinearGradient(x - 56, roofline, x + 56, baseline)
-  facade.addColorStop(0, '#344b82')
-  facade.addColorStop(1, '#192957')
-  context.fillStyle = facade
-  context.fillRect(x - 56, roofline, 112, baseline - roofline)
-  context.fillStyle = 'rgba(5, 12, 42, 0.4)'
-  context.fillRect(x + 43, roofline, 13, baseline - roofline)
-
-  for (const windowY of [baseline - 92, baseline - 52]) {
-    for (const windowX of [-38, -7, 24]) {
-      context.fillStyle =
-        (windowX + windowY) % 2 === 0 ? '#ffd47c' : '#9fe9df'
-      context.fillRect(x + windowX, windowY, 15, 21)
-      context.fillStyle = 'rgba(255,255,255,0.28)'
-      context.fillRect(x + windowX + 2, windowY + 2, 3, 17)
-    }
-  }
 }
 
 function drawNightSky(context: CanvasRenderingContext2D): void {
@@ -606,23 +503,6 @@ function drawDistantCity(
   }
 }
 
-function drawDecorativeStreet(
-  context: CanvasRenderingContext2D,
-  cameraX: number,
-  time: number,
-): void {
-  for (const building of STREET_BUILDINGS) {
-    const screenX = building.worldX - cameraX * STREET_PARALLAX
-    if (
-      screenX + building.variant.width < -12 ||
-      screenX > GAME_WIDTH + 12
-    ) {
-      continue
-    }
-    drawDecorativeBuilding(context, screenX, building.variant, building.seed, time)
-  }
-}
-
 function drawDecorativeBuilding(
   context: CanvasRenderingContext2D,
   x: number,
@@ -673,13 +553,6 @@ function drawDecorativeBuilding(
     context.font = '700 7px Lexend, sans-serif'
     context.textAlign = 'center'
     context.fillText(building.sign, x + building.width / 2, top + 39)
-  }
-
-  if (building.roofline === 'cottage' || building.roofline === 'gable') {
-    context.fillStyle = '#182451'
-    context.fillRect(x + building.width - 31, top + 3, 10, 25)
-    context.fillStyle = '#e0edff'
-    context.fillRect(x + building.width - 33, top + 2, 14, 4)
   }
 
   if (seed % 3 === 0) {
@@ -1512,7 +1385,7 @@ function drawSanta(
   context.save()
   context.translate(x + knockback, y + bob + crashWobble)
   context.rotate(Math.sin(time * 1.1) * 0.018 + crashTilt)
-  context.scale(0.9, 0.9)
+  context.scale(PLAYER_RENDER_SCALE, PLAYER_RENDER_SCALE)
   if (invulnerableSeconds > 0) {
     context.save()
     context.strokeStyle = 'rgba(135, 237, 210, 0.9)'

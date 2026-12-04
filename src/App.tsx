@@ -221,14 +221,6 @@ function App() {
   return (
     <main className="app-shell">
       <header className="brand-bar">
-        <div className="brand-lockup" aria-label="Motability Operations">
-          <span className="brand-monogram">MO</span>
-          <span className="brand-name">
-            Motability
-            <br />
-            Operations
-          </span>
-        </div>
         <div className="experience-label">
           <span className="brand-spark" aria-hidden="true">
             ✦
