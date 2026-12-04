@@ -92,7 +92,7 @@ export function drawGameScene(
   drawBigBen(context, state.scroll)
   drawTowerBridge(context, state.scroll)
   drawLondonEye(context, state.scroll)
-  drawHazards(context, state.hazards, state.scroll, state.elapsedSeconds)
+  drawHazards(context, state.hazards, state.scroll, state.elapsedSeconds, reducedMotion)
   drawSnowbank(context, state.scroll)
   drawRouteMarkers(context, state.scroll, state.elapsedSeconds)
   drawTarget(context, state.targetX, state.elapsedSeconds)
@@ -122,6 +122,7 @@ function drawHazards(
   hazards: Hazard[],
   cameraX: number,
   time: number,
+  reducedMotion: boolean,
 ): void {
   for (const hazard of hazards) {
     if (
@@ -160,7 +161,7 @@ function drawHazards(
       const falling = hazard.bird?.status === 'falling' ? hazard.bird : null
       const wing = falling?.wing ?? Math.sin(time * 10 + hazard.phase) * 5
       context.translate(x, y)
-      context.rotate(falling?.angle ?? 0)
+      context.rotate(reducedMotion ? 0 : (falling?.angle ?? 0))
       context.scale(BIRD_RENDER_SCALE, BIRD_RENDER_SCALE)
       context.fillStyle = '#d7efff'
       context.strokeStyle = '#132555'
