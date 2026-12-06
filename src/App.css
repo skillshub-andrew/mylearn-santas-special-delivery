@@ -1138,3 +1138,138 @@
 @media (prefers-reduced-motion: reduce) {
   .delivery-feedback { animation: none; transform: translateX(-50%); }
 }
+
+
+/* Gift of Learning: illustrated arcade art-direction pass */
+.app-shell {
+  width: min(calc(100vw - 28px), 1660px);
+}
+.game-panel {
+  border: 1px solid rgba(168,220,255,.38);
+  border-radius: 25px;
+  box-shadow: 0 29px 85px rgba(0,0,31,.53),
+    0 0 0 4px rgba(45,85,224,.14),
+    inset 0 0 34px rgba(135,237,210,.07);
+}
+.playfield::after {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:1;
+  pointer-events:none;
+  border-radius:inherit;
+  box-shadow: inset 0 0 55px rgba(0,3,65,.25);
+}
+.title-overlay {
+  background:
+    radial-gradient(ellipse at 65% 48%, rgba(38,57,177,.02), rgba(0,0,67,.2) 80%),
+    linear-gradient(90deg,rgba(0,0,63,.91),rgba(0,0,78,.54) 38%,rgba(0,0,60,.05) 82%);
+}
+.title-copy h1 {
+  font-weight:800;
+  letter-spacing:-.055em;
+  text-shadow:0 6px 19px rgba(0,0,38,.55);
+}
+.title-copy h1 span {
+  color:#fff;
+  text-shadow:0 0 22px rgba(135,237,210,.45);
+}
+.title-description {
+  color:#ebf9ff;
+  font-weight:500;
+  text-shadow:0 2px 8px #00104a;
+}
+.title-overlay .eyebrow {
+  letter-spacing:.16em;
+  text-shadow:0 1px 9px rgba(135,237,210,.43);
+}
+.play-button {
+  border: 1px solid rgba(220,255,247,.85);
+  background: linear-gradient(130deg,#8bf0d4,#65e7c6);
+  box-shadow:0 10px 30px rgba(0,0,38,.35),0 0 32px rgba(88,243,205,.33),inset 0 2px 0 rgba(255,255,255,.4);
+}
+.play-button:hover {
+  background: linear-gradient(130deg,#b8ffe7,#7bf6d7);
+  box-shadow:0 13px 37px rgba(0,0,38,.4),0 0 42px rgba(88,243,205,.5);
+}
+.title-instructions {
+  border:1px solid rgba(185,242,245,.56);
+  border-radius:18px;
+  background:linear-gradient(120deg,rgba(0,11,75,.88),rgba(20,39,115,.73));
+  box-shadow:0 10px 30px rgba(0,0,28,.25),inset 0 1px rgba(255,255,255,.14);
+}
+.game-panel--playing .game-hud,
+.game-panel--paused .game-hud,
+.game-panel--complete .game-hud,
+.game-panel--gameover .game-hud {
+  background:linear-gradient(180deg,rgba(2,6,62,.95),rgba(3,15,82,.85) 73%,rgba(7,22,88,0));
+  backdrop-filter:blur(8px);
+}
+.scoreboard,.delivery-count,.heart-count {
+  border-radius:999px;
+  border:1px solid rgba(135,237,210,.7);
+  background:linear-gradient(140deg,rgba(5,14,74,.85),rgba(6,31,93,.74));
+  box-shadow:inset 0 1px rgba(255,255,255,.11),0 0 15px rgba(50,202,224,.10);
+}
+.scoreboard { padding:6px 14px; }
+.delivery-count { padding:7px 12px; }
+.heart-count { padding:8px 12px; font-size:18px; text-shadow:0 0 11px rgba(255,97,138,.5); }
+.route-progress__track {
+  height:9px;
+  background:rgba(2,6,55,.75);
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.25);
+}
+.route-progress__track span {
+  background:linear-gradient(90deg,#4de3c7,#b6ffef);
+  box-shadow:0 0 11px rgba(135,237,210,.6);
+}
+.restart-button {
+  border-radius:999px;
+  padding:8px 13px;
+  background:rgba(0,10,78,.45);
+  box-shadow:inset 0 1px rgba(255,255,255,.08);
+}
+.completion-overlay {
+  background:rgba(0,0,53,.65);
+  backdrop-filter:blur(7px);
+}
+.completion-card {
+  position:relative;
+  overflow:hidden;
+  width:min(455px,100%);
+  padding:34px;
+  border:1px solid rgba(163,246,225,.76);
+  border-radius:27px;
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(38,84,200,.5),transparent 66%),
+    linear-gradient(148deg,#0c267f,#070b50 68%,#030735);
+  box-shadow:0 24px 72px rgba(0,0,28,.6),0 0 36px rgba(93,229,219,.2),inset 0 1px rgba(255,255,255,.14);
+}
+.completion-card::before {
+  content:"✦    ✧    ✦";
+  position:absolute;
+  top:14px;
+  left:18px;
+  color:#ffe1a0;
+  font-size:12px;
+  letter-spacing:22px;
+  opacity:.6;
+  pointer-events:none;
+}
+.completion-star { font-size:50px; text-shadow:0 0 30px rgba(255,207,90,.85); }
+.completion-card h2 { font-weight:800; line-height:1.07; text-shadow:0 3px 12px rgba(0,0,30,.5); }
+.completion-score strong { color:#87edd2; text-shadow:0 0 20px rgba(135,237,210,.45); font-size:36px; }
+.audio-controls button {
+  box-shadow:inset 0 1px rgba(255,255,255,.42),0 0 15px rgba(135,237,210,.2);
+}
+@media(max-width:760px) {
+  .app-shell { width:100%; }
+  .game-panel { border-radius:16px; }
+  .completion-card { padding:17px; border-radius:17px; }
+  .heart-count { padding:4px 6px; font-size:12px; }
+  .delivery-count { padding:4px 6px; }
+  .scoreboard { padding:4px 7px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .play-button { transition:none; }
+}

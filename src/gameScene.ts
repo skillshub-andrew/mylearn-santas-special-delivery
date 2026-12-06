@@ -87,16 +87,18 @@ export function drawGameScene(
   }
   drawStarsAndMoon(context, state.elapsedSeconds)
   drawAurora(context, state.elapsedSeconds)
+  drawAtmosphericHaze(context, state.elapsedSeconds)
   drawMountainLayer(context, state.scroll)
   drawDistantCity(context, state.scroll)
   drawBigBen(context, state.scroll)
   drawTowerBridge(context, state.scroll)
-  drawLondonEye(context, state.scroll)
+  drawLondonEye(context, state.scroll, state.elapsedSeconds, reducedMotion)
   drawHazards(context, state.hazards, state.scroll, state.elapsedSeconds, reducedMotion)
   drawSnowbank(context, state.scroll)
   drawRouteMarkers(context, state.scroll, state.elapsedSeconds)
   drawTarget(context, state.targetX, state.elapsedSeconds)
   drawSnowfall(context, state.elapsedSeconds)
+  drawNearSnowfall(context, state.elapsedSeconds, reducedMotion)
 
   for (const effect of state.effects) {
     drawEffect(context, effect, state.scroll, reducedMotion)
@@ -104,6 +106,7 @@ export function drawGameScene(
   for (const present of state.presents) {
     drawPresent(context, present, state.elapsedSeconds, state.scroll)
   }
+  drawMagicalTrail(context, state.player.x, state.player.y, state.elapsedSeconds, reducedMotion)
   drawSanta(
     context,
     state.player.x,
@@ -360,6 +363,103 @@ function drawChimney(
   context.globalAlpha = 1
 }
 
+function drawAtmosphericHaze(context: CanvasRenderingContext2D, time: number): void {
+  context.save()
+  const glow = context.createRadialGradient(490, 424, 30, 490, 424, 515)
+  glow.addColorStop(0, 'rgba(255, 169, 130, 0.18)')
+  glow.addColorStop(0.42, 'rgba(123, 103, 245, 0.10)')
+  glow.addColorStop(1, 'rgba(75, 108, 245, 0)')
+  context.fillStyle = glow
+  context.fillRect(0, 100, GAME_WIDTH, 410)
+  const offset = Math.sin(time * 0.24) * 13
+  for (let i = 0; i < 3; i += 1) {
+    const x = 210 + i * 320 + offset
+    const mist = context.createRadialGradient(x, 373, 3, x, 373, 195)
+    mist.addColorStop(0, 'rgba(181, 171, 255, 0.11)')
+    mist.addColorStop(1, 'rgba(181, 171, 255, 0)')
+    context.fillStyle = mist
+    context.fillRect(x - 195, 190, 390, 370)
+  }
+  context.restore()
+}
+
+function drawMagicalTrail(context: CanvasRenderingContext2D, x: number, y: number,
+  time: number, reducedMotion: boolean): void {
+  context.save()
+  context.lineCap = 'round'
+  const tail = reducedMotion ? 90 : 190
+  for (let ribbon = 0; ribbon < 3; ribbon += 1) {
+    context.beginPath()
+    context.moveTo(x - 40, y + 24)
+    context.bezierCurveTo(x - 80, y + 32 - ribbon * 7,
+      x - tail * 0.62, y - 4 + Math.sin(time * 2 + ribbon) * 12,
+      x - tail, y + 24 + ribbon * 8 + Math.sin(time * 1.4 + ribbon) * 8)
+    context.strokeStyle = ribbon === 0 ? 'rgba(255,215,115,0.82)' :
+      ribbon === 1 ? 'rgba(135,237,210,0.62)' : 'rgba(191,135,255,0.48)'
+    context.shadowColor = ribbon === 0 ? '#ffcd69' : '#87edd2'
+    context.shadowBlur = 16
+    context.lineWidth = ribbon === 0 ? 4.1 : 2.4
+    context.stroke()
+  }
+  context.shadowBlur = 12
+  for (let i = 0; i < 16; i += 1) {
+    const progress = i / 16
+    const shimmer = reducedMotion ? 0 : Math.sin(time * 5 + i * 1.3) * 5
+    const px = x - 49 - progress * tail
+    const py = y + 21 + Math.sin(progress * 8 + time * 2) * 11 + shimmer
+    context.globalAlpha = 0.9 - progress * 0.62
+    context.fillStyle = i % 4 === 0 ? '#87edd2' : '#ffe5a4'
+    context.beginPath()
+    context.arc(px, py, i % 5 === 0 ? 3.2 : 1.7, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.restore()
+}
+
+function drawNearSnowfall(context: CanvasRenderingContext2D, time: number, reducedMotion: boolean): void {
+  context.save()
+  for (let index = 0; index < 28; index += 1) {
+    const speed = reducedMotion ? 0 : 38 + (index % 7) * 9
+    const y = ((time * speed + index * 109) % (GAME_HEIGHT + 48)) - 24
+    const x = wrap(index * 227 + (reducedMotion ? 0 : time * (5 + index % 4))
+      + Math.sin(time * 0.7 + index * 2) * 16, GAME_WIDTH)
+    const r = 1.5 + (index % 4) * 0.65
+    context.globalAlpha = 0.26 + (index % 5) * 0.1
+    context.fillStyle = '#edf7ff'
+    context.beginPath()
+    context.arc(x, y, r, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.restore()
+}
+
+function drawBuildingFestiveTrim(context: CanvasRenderingContext2D, x: number,
+  top: number, building: BuildingVariant, seed: number, time: number): void {
+  const width = building.width
+  // Warm fairy lights hang below the eaves without changing collision geometry.
+  context.save()
+  context.strokeStyle = 'rgba(255,214,136,0.75)'
+  context.lineWidth = 1.4
+  context.beginPath()
+  context.moveTo(x + 8, top + 27)
+  context.quadraticCurveTo(x + width / 2, top + 36, x + width - 8, top + 27)
+  context.stroke()
+  const count = Math.max(4, Math.floor(width / 17))
+  for (let i = 0; i < count; i += 1) {
+    const px = x + 8 + i * ((width - 16) / (count - 1))
+    const py = top + 27 + 9 * Math.sin(Math.PI * i / (count - 1))
+    const color = (seed + i) % 3 === 0 ? '#87edd2' :
+      (seed + i) % 3 === 1 ? '#ffd36e' : '#ffb6c5'
+    context.fillStyle = color
+    context.shadowColor = color
+    context.shadowBlur = (seed + i) % 3 === 0 ? 6 + Math.sin(time * 2 + i + seed) * 2 : 0
+    context.beginPath()
+    context.ellipse(px, py, 2.4, 3.3, 0, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.restore()
+}
+
 function drawNightSky(context: CanvasRenderingContext2D): void {
   const sky = context.createLinearGradient(0, 0, 0, GAME_HEIGHT)
   sky.addColorStop(0, '#020653')
@@ -601,6 +701,7 @@ function drawDecorativeBuilding(
   context.fillStyle = 'rgba(5, 12, 42, 0.36)'
   context.fillRect(x + building.width - 9, top + 8, 9, building.height - 8)
   drawBuildingRoof(context, x, top, building)
+  drawBuildingFestiveTrim(context, x, top, building, seed, time)
   drawBuildingWindows(context, x, top, building, seed, time)
 
   context.strokeStyle = 'rgba(198, 219, 255, 0.28)'
@@ -845,6 +946,11 @@ function drawRoofSnowcap(
   }
 
   context.stroke()
+  context.shadowBlur = 0
+  context.lineWidth = 2
+  context.strokeStyle = '#ffffff'
+  context.globalAlpha = 0.85
+  context.stroke()
   context.restore()
 }
 
@@ -883,11 +989,15 @@ function drawBuildingWindows(
       context.fillStyle = '#101c48'
       context.fillRect(windowX - 2, y - 2, windowWidth + 4, windowHeight + 4)
       if (lit) {
+        context.save()
+        context.shadowColor = glass
+        context.shadowBlur = (seed + floor + column) % 5 === 0 ? 8 : 0
         context.globalAlpha =
           0.82 + (Math.sin(time * 1.8 + seed + floor + column) + 1) * 0.09
         context.fillStyle = glass
         context.fillRect(windowX, y, windowWidth, windowHeight)
         context.globalAlpha = 1
+        context.shadowBlur = 0
         context.fillStyle = 'rgba(20, 32, 75, 0.58)'
         context.fillRect(
           windowX + windowWidth / 2 - 1,
@@ -895,6 +1005,7 @@ function drawBuildingWindows(
           2,
           windowHeight,
         )
+        context.restore()
       } else {
         context.fillStyle = '#24356b'
         context.fillRect(windowX, y, windowWidth, windowHeight)
@@ -1115,7 +1226,7 @@ function drawTowerBridge(context: CanvasRenderingContext2D, cameraX: number): vo
   context.restore()
 }
 
-function drawLondonEye(context: CanvasRenderingContext2D, cameraX: number): void {
+function drawLondonEye(context: CanvasRenderingContext2D, cameraX: number, time: number, reducedMotion: boolean): void {
   const x = LONDON_EYE_WORLD_X - cameraX * 0.2
   const y = 357
   const radius = 53
@@ -1132,7 +1243,7 @@ function drawLondonEye(context: CanvasRenderingContext2D, cameraX: number): void
   context.strokeStyle = 'rgba(244, 191, 255, 0.78)'
   context.lineWidth = 1.5
   for (let spoke = 0; spoke < 20; spoke += 1) {
-    const angle = (spoke / 20) * Math.PI * 2
+    const angle = (spoke / 20) * Math.PI * 2 + (reducedMotion ? 0 : time * 0.17)
     context.beginPath()
     context.moveTo(x, y)
     context.lineTo(
@@ -1504,6 +1615,8 @@ function drawSanta(
   context.restore()
 
   context.fillStyle = '#a91638'
+  context.shadowColor = 'rgba(255, 78, 105, 0.38)'
+  context.shadowBlur = 12
   context.beginPath()
   context.moveTo(-66, 14)
   context.quadraticCurveTo(-47, 5, -12, 10)
@@ -1514,6 +1627,7 @@ function drawSanta(
   context.quadraticCurveTo(-67, 39, -66, 14)
   context.closePath()
   context.fill()
+  context.shadowBlur = 0
   context.fillStyle = '#d32748'
   context.beginPath()
   context.moveTo(-62, 17)
@@ -1658,10 +1772,25 @@ function drawGiftInSack(
 }
 
 function drawSantaBody(context: CanvasRenderingContext2D): void {
-  context.fillStyle = '#c91f3d'
+  const coat = context.createLinearGradient(-4, -8, 40, 27)
+  coat.addColorStop(0, '#f34b5f')
+  coat.addColorStop(0.45, '#d52246')
+  coat.addColorStop(1, '#841437')
+  context.fillStyle = coat
   context.beginPath()
   context.ellipse(18, 11, 21, 29, -0.14, 0, Math.PI * 2)
   context.fill()
+  context.fillStyle = '#fff9f0'
+  context.beginPath()
+  context.ellipse(7, 26, 7, 4.5, 0.3, 0, Math.PI * 2)
+  context.ellipse(30, 27, 8, 4.5, -0.2, 0, Math.PI * 2)
+  context.fill()
+  context.strokeStyle = 'rgba(255,230,205,.55)'
+  context.lineWidth = 1.7
+  context.beginPath()
+  context.moveTo(27,-4)
+  context.quadraticCurveTo(35,8,31,19)
+  context.stroke()
 
   context.fillStyle = '#f3d59f'
   context.beginPath()
@@ -1677,18 +1806,25 @@ function drawSantaBody(context: CanvasRenderingContext2D): void {
 }
 
 function drawSantaFace(context: CanvasRenderingContext2D, worried = false): void {
-  context.fillStyle = '#f2c99a'
+  const face = context.createRadialGradient(5,-34,2,13,-22,27)
+  face.addColorStop(0,'#ffe4bc')
+  face.addColorStop(.72,'#f4bf95')
+  face.addColorStop(1,'#d78c79')
+  context.fillStyle = face
   context.beginPath()
   context.arc(12, -23, 19, 0, Math.PI * 2)
   context.fill()
 
-  context.fillStyle = '#fff'
+  context.fillStyle = '#fffaf2'
+  context.shadowColor = 'rgba(255,255,255,.25)'
+  context.shadowBlur = 4
   context.beginPath()
   context.arc(12, -15, 16, 0.05, Math.PI - 0.05)
   context.fill()
   context.beginPath()
   context.ellipse(27, -17, 8, 6, 0.15, 0, Math.PI * 2)
   context.fill()
+  context.shadowBlur = 0
 
   context.fillStyle = '#f28b79'
   context.beginPath()
@@ -1725,7 +1861,10 @@ function drawSantaFace(context: CanvasRenderingContext2D, worried = false): void
     context.stroke()
   }
 
-  context.fillStyle = '#d12842'
+  const hat = context.createLinearGradient(-4,-60,25,-30)
+  hat.addColorStop(0,'#fa4b60')
+  hat.addColorStop(1,'#b9163a')
+  context.fillStyle = hat
   context.beginPath()
   context.moveTo(-7, -36)
   context.lineTo(-3, -59)
