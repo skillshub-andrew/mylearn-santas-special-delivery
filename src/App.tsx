@@ -30,6 +30,8 @@ const KEY_TO_DIRECTION: Record<string, keyof InputState> = {
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const howToDialogRef = useRef<HTMLDialogElement>(null)
+  const howToButtonRef = useRef<HTMLButtonElement>(null)
   const audioRef = useRef<FestiveAudio>(new FestiveAudio())
   const [audioSettings, setAudioSettings] = useState<AudioSettings>(loadAudioSettings)
   const [audioAvailable, setAudioAvailable] = useState(true)
@@ -281,7 +283,8 @@ function App() {
       const isFormControl =
         target instanceof HTMLElement &&
         Boolean(target.closest('button, input, textarea, select'))
-      if (screen === 'title' && key === 'enter' && !event.repeat) {
+      if (howToDialogRef.current?.open) return
+      if (screen === 'title' && key === 'enter' && !event.repeat && !isFormControl) {
         event.preventDefault()
         startGame()
         return
@@ -445,53 +448,54 @@ function App() {
           />
 
           {screen === 'title' && (
-            <div className="title-overlay">
-              <div className="title-copy">
-                <p className="eyebrow">
-                  <span className="eyebrow-star" aria-hidden="true">
-                    ✦
-                  </span>
-                  SANTA, WE NEED YOU!
-                </p>
-                <h1>
-                  The Gift
-                  <br />
-                  <span>of Learning</span>
-                </h1>
-                <p className="title-description">
-                  DELIVER THE GIFT OF LEARNING!
-                </p>
+            <>
+              <div className="landing-artwork" aria-hidden="true" />
+              <div className="title-overlay landing-overlay">
+                <div className="landing-brand" aria-label="Motability Operations">
+                  <span className="landing-brand-mark" aria-hidden="true" />
+                  <span>Motability<br />Operations</span>
+                </div>
+                <div className="landing-content">
+                  <div className="landing-present-bow" aria-hidden="true">
+                    <span className="landing-bow-left" />
+                    <span className="landing-bow-right" />
+                    <span className="landing-bow-base" />
+                  </div>
+                  <h1>The Gift of<br /><span>Learning</span></h1>
+                  <p className="landing-description">
+                    Help Santa deliver the Gift of Learning<br className="landing-desktop-break" /> to all four MO locations!
+                  </p>
+                  <div className="landing-actions">
+                    <button className="play-button landing-play" type="button" onClick={startGame}>
+                      <span aria-hidden="true">▶</span> Play game
+                    </button>
+                    <button className="landing-howto" type="button" ref={howToButtonRef}
+                      onClick={() => howToDialogRef.current?.showModal()}>
+                      <span aria-hidden="true">ⓘ</span> How to play
+                    </button>
+                  </div>
+                </div>
+                <div className="landing-bottom-caption">LONDON · BRISTOL · COALVILLE · EDINBURGH</div>
               </div>
-              <div className="title-start">
-                <button
-                  className="play-button"
-                  type="button"
-                  onClick={startGame}
-                >
-                  <span aria-hidden="true">▶</span>
-                  START GAME
-                </button>
-                <p>PRESS ENTER OR CLICK TO START</p>
-              </div>
-              <div className="title-instructions">
-                <span className="instruction-icon" aria-hidden="true">
-                  ↑
-                </span>
-                <span>
-                  <strong>FLY</strong>
-                  <small>QAOP / ARROWS</small>
-                </span>
-                <span className="instruction-divider" />
-                <span className="instruction-icon gift-icon" aria-hidden="true">
-                  +
-                </span>
-                <span>
-                  <strong>DROP A GIFT</strong>
-                  <small>SPACE OR CLICK</small>
-                </span>
-              </div>
-              <span className="title-location">LONDON, UNITED KINGDOM</span>
-            </div>
+              <dialog ref={howToDialogRef} className="landing-howto-dialog"
+                aria-labelledby="howto-heading"
+                onClose={() => howToButtonRef.current?.focus()}>
+                <div className="landing-dialog-content">
+                  <p className="landing-dialog-kicker">YOUR FESTIVE MISSION</p>
+                  <h2 id="howto-heading">How to play</h2>
+                  <p>Fly Santa through snowy London, avoid hazards and deliver the Gift of Learning to the glowing MO rooftop.</p>
+                  <div className="landing-instructions-grid">
+                    <div><strong>Fly Santa</strong><span>Arrow keys or Q / A / O / P</span></div>
+                    <div><strong>Drop a gift</strong><span>Space, mouse click or DROP on touch</span></div>
+                    <div><strong>Pause / resume</strong><span>Escape</span></div>
+                    <div><strong>Try again</strong><span>R or Restart</span></div>
+                  </div>
+                  <p>Aim for the centre of the delivery zone to score more points. Look after Santa's three hearts!</p>
+                  <button className="play-button landing-close-howto" type="button"
+                    onClick={() => howToDialogRef.current?.close()}>Got it</button>
+                </div>
+              </dialog>
+            </>
           )}
 
           {screen === 'playing' && feedback && (

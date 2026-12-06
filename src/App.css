@@ -1273,3 +1273,224 @@
 @media(prefers-reduced-motion:reduce) {
   .play-button { transition:none; }
 }
+
+
+/* Illustrated landing screen: artwork layer is separate from accessible live UI.
+ * Place landing-background.webp in public/ to enable the new illustration.
+ * When absent the game canvas remains as a visual fallback. */
+.game-panel--title .landing-artwork {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: url('/landing-background.webp');
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+.game-panel--title .landing-overlay {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  display: block;
+  padding: 0;
+  color: #fff;
+  background: none;
+}
+.landing-brand {
+  position: absolute;
+  left: 3.6%;
+  top: 4%;
+  display: flex;
+  align-items: flex-start;
+  gap: clamp(6px, 0.8vw, 13px);
+  color: #fff;
+  font-size: clamp(16px, 2.2vw, 36px);
+  font-weight: 750;
+  line-height: 0.97;
+  letter-spacing: -0.045em;
+  text-align: left;
+  text-shadow: 0 2px 9px rgba(0,0,50,.4);
+}
+.landing-brand-mark {
+  display: block;
+  flex: 0 0 auto;
+  width: clamp(7px, 0.8vw, 13px);
+  height: clamp(35px, 4.5vw, 70px);
+  margin-top: 2px;
+  border-radius: 999px;
+  background: #61f0ce;
+}
+.landing-content {
+  position: absolute;
+  top: 12%;
+  left: 47%;
+  width: 41%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  text-shadow: 0 2px 12px rgba(0,0,64,.38);
+}
+.landing-content h1 {
+  margin: 1.1% 0 4%;
+  color: #fff;
+  font-size: clamp(22px, 5.1vw, 82px);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.05em;
+  white-space: nowrap;
+  text-shadow: 0 4px 15px rgba(0,0,60,.48);
+}
+.landing-content h1 span { color: #fff; }
+.landing-content h1::after {
+  content: '';
+  display: block;
+  width: 83%;
+  height: clamp(3px, 0.6vw, 10px);
+  margin: 4% auto 0;
+  border-radius: 999px;
+  transform: rotate(-1.5deg);
+  background: linear-gradient(90deg, #a7eafe, #48f5c8);
+  box-shadow: 0 0 20px rgba(95,235,222,.45);
+}
+.landing-present-bow {
+  position: relative;
+  width: clamp(95px, 13vw, 205px);
+  height: clamp(22px, 3.4vw, 54px);
+  filter: drop-shadow(0 0 7px rgba(109,249,217,.25));
+}
+.landing-bow-left, .landing-bow-right {
+  position: absolute;
+  bottom: 16%;
+  width: 42%;
+  height: 80%;
+  border: clamp(4px, .65vw, 10px) solid #65f5ce;
+  border-radius: 90% 90% 20% 90%;
+}
+.landing-bow-left { left: 8%; transform: rotate(39deg); }
+.landing-bow-right { right: 8%; transform: scaleX(-1) rotate(39deg); }
+.landing-bow-base {
+  position: absolute;
+  bottom: 0;
+  left: 5%;
+  right: 5%;
+  height: 16%;
+  border-radius: 999px;
+  background: #65f5ce;
+}
+.landing-description {
+  max-width: 100%;
+  margin: 0;
+  color: #f8ffff;
+  font-size: clamp(11px, 1.62vw, 24px);
+  line-height: 1.42;
+  font-weight: 550;
+  text-shadow: 0 2px 8px #06135e;
+}
+.landing-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(8px, 1vw, 17px);
+  width: 100%;
+  margin-top: 6%;
+}
+.landing-actions .landing-play {
+  width: min(90%, 420px);
+  min-height: clamp(43px, 5.7vw, 85px);
+  margin: 0;
+  padding: 0 12px;
+  font: 800 clamp(17px, 2.7vw, 39px) Lexend, sans-serif;
+  border: 2px solid rgba(230,255,249,.93);
+  border-radius: 999px;
+  background: linear-gradient(120deg, #85f2d5, #45eac8);
+  box-shadow: 0 10px 31px rgba(0,0,52,.35), 0 0 25px rgba(66,235,209,.35), inset 0 3px rgba(255,255,255,.35);
+  color: #000650;
+  cursor: pointer;
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.landing-actions .landing-play:hover {
+  transform: translateY(-2px) scale(1.015);
+  box-shadow: 0 13px 35px rgba(0,0,52,.46), 0 0 38px rgba(66,235,209,.55);
+}
+.landing-howto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: clamp(32px, 4.1vw, 62px);
+  padding: 7px clamp(15px, 2.5vw, 36px);
+  border-radius: 999px;
+  border: 2px solid #fff;
+  background: rgba(17,40,127,.66);
+  color: #fff;
+  font: 650 clamp(12px, 1.8vw, 25px) Lexend, sans-serif;
+  box-shadow: 0 8px 23px rgba(0,0,45,.27);
+  cursor: pointer;
+  transition: background .18s ease, transform .18s ease;
+}
+.landing-howto:hover { background: rgba(29,71,173,.85); transform: translateY(-2px); }
+.landing-howto:focus-visible, .landing-play:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 4px;
+}
+.landing-bottom-caption {
+  position: absolute;
+  right: 4%;
+  bottom: 4%;
+  color: rgba(255,255,255,.94);
+  font: 700 clamp(9px, 1.1vw, 16px) Lexend, sans-serif;
+  letter-spacing: .07em;
+  text-shadow: 0 2px 7px #071055;
+}
+.landing-howto-dialog {
+  position: fixed;
+  z-index: 999;
+  width: min(560px, calc(100vw - 35px));
+  max-height: min(82vh, 670px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  color: #fff;
+  background: linear-gradient(155deg, #122d89, #06084b 70%);
+  border: 2px solid #87edd2;
+  border-radius: 24px;
+  box-shadow: 0 25px 70px rgba(0,0,35,.8), 0 0 35px rgba(135,237,210,.25);
+  font-family: Lexend, sans-serif;
+}
+.landing-howto-dialog::backdrop { background: rgba(1,2,36,.78); backdrop-filter: blur(7px); }
+.landing-dialog-content { padding: clamp(19px, 3vw, 40px); }
+.landing-dialog-kicker { font-size: 11px; letter-spacing: .13em; font-weight: 800; color: #87edd2; }
+.landing-dialog-content h2 { font-size: clamp(23px,3vw,38px); margin: 6px 0 14px; }
+.landing-dialog-content p:not(.landing-dialog-kicker) { line-height: 1.55; color: #f1f5ff; }
+.landing-instructions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 21px 0; }
+.landing-instructions-grid div { border: 1px solid rgba(135,237,210,.45); border-radius: 14px; padding: 13px; background: rgba(6,21,91,.75); }
+.landing-instructions-grid strong, .landing-instructions-grid span { display: block; }
+.landing-instructions-grid strong { font-size: 14px; color: #87edd2; }
+.landing-instructions-grid span { margin-top: 5px; font-size: 12px; line-height: 1.35; }
+.landing-close-howto { margin-top: 13px; }
+.landing-close-howto:focus-visible { outline: 3px solid white; outline-offset: 4px; }
+@media(max-width: 760px) {
+  .landing-content { left: 45%; top: 8%; width: 47%; }
+  .landing-content h1 { font-size: clamp(18px, 4.85vw, 39px); }
+  .landing-description { font-size: clamp(9px, 1.52vw, 14px); }
+  .landing-present-bow { width: 11vw; height: 3vw; }
+  .landing-actions { margin-top: 5%; gap: 6px; }
+  .landing-actions .landing-play { min-height: 34px; font-size: clamp(12px, 2.4vw, 19px); }
+  .landing-howto { min-height: 28px; font-size: clamp(10px, 1.8vw, 14px); }
+  .landing-bottom-caption { font-size: 7px; }
+  .landing-brand { font-size: clamp(11px, 1.8vw, 18px); }
+  .landing-brand-mark { height: 30px; width: 6px; }
+}
+@media(max-width: 520px) {
+  .landing-content { top: 5%; }
+  .landing-present-bow { display:none; }
+  .landing-content h1 { margin-top: 0; }
+  .landing-desktop-break { display:none; }
+  .landing-bottom-caption { display:none; }
+  .landing-instructions-grid { grid-template-columns: 1fr; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .landing-howto, .landing-actions .landing-play { transition: none; }
+}

@@ -44,3 +44,16 @@ Run the gameplay logic checks with:
 ```sh
 npm test
 ```
+## Illustrated landing screen asset
+
+The landing screen now uses live, accessible React buttons for **Play game** and **How to play**.
+Its illustrated backdrop is a separate binary artwork file. Place the prepared image at
+`public/landing-background.webp` (exact filename) using Codespaces or GitHub's file uploader.
+Until that asset is present, the existing animated Canvas scene is retained as a fallback.
+
+Do not export UI text or buttons into the artwork: title, logo, buttons, instructions and
+modal are implemented in HTML/CSS. The image is decorative and must remain text-free.
+
+The landing screen uses the image at the same 25:14 aspect ratio as the playfield.
+**Play game** continues into the unchanged London game; **How to play** opens a native
+accessible dialog with Escape and a close control. Audio and gameplay remain unchanged.
