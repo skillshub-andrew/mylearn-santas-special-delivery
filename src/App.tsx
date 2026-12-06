@@ -170,7 +170,7 @@ function App() {
     if (y < -0.25) keys.add('q')
     if (y > 0.25) keys.add('a')
     setJoystick({ x, y })
-    if (Math.abs(x) > 0.3 || Math.abs(y) > 0.3) audioRef.current.cue('move')
+
   }
 
   const endJoystick = (event: PointerEvent<HTMLDivElement>) => {
@@ -211,11 +211,13 @@ function App() {
 
       const game = gameRef.current
       const keys = new Set([...keysRef.current, ...touchKeysRef.current])
-      const events = updateGame(game, deltaSeconds, getInputState(keys))
+      const input = getInputState(keys)
+      const events = updateGame(game, deltaSeconds, input)
+      audioRef.current.setMovement(input.up || input.down || input.left || input.right)
       for (const event of events) {
-        if (event.type === 'delivery') audioRef.current.cue(event.grade === 'perfect' ? 'perfect' : 'delivery')
+        if (event.type === 'delivery') audioRef.current.cue(event.grade === 'perfect' ? 'perfect' : event.grade === 'assisted' ? 'assisted' : 'delivery')
         else if (event.type === 'miss') audioRef.current.cue('miss')
-        else if (event.type === 'hit') audioRef.current.cue('hit')
+        else if (event.type === 'hit') audioRef.current.cue(event.hazard)
         else if (event.type === 'cloud') audioRef.current.cue('cloud')
         else if (event.type === 'level-complete') audioRef.current.cue('complete')
         else if (event.type === 'game-over') audioRef.current.cue('gameover')
@@ -301,7 +303,6 @@ function App() {
         handleDrop()
         return
       }
-      if (KEY_TO_DIRECTION[key] && !activeKeys.has(key)) audioRef.current.cue('move')
       activeKeys.add(key)
     }
 
