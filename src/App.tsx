@@ -11,6 +11,8 @@ import {
 } from './game.ts'
 import type { GameState, InputState } from './game.ts'
 import { drawGameScene } from './gameScene.ts'
+import { FestiveAudio, loadAudioSettings } from './festiveAudio.ts'
+import type { AudioSettings } from './festiveAudio.ts'
 import './App.css'
 
 type Screen = 'title' | 'playing' | 'paused' | 'complete' | 'gameover'
@@ -28,6 +30,9 @@ const KEY_TO_DIRECTION: Record<string, keyof InputState> = {
 
 function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const audioRef = useRef<FestiveAudio>(new FestiveAudio())
+  const [audioSettings, setAudioSettings] = useState<AudioSettings>(loadAudioSettings)
+  const [audioAvailable, setAudioAvailable] = useState(true)
   const gameRef = useRef<GameState>(createGameState())
   const keysRef = useRef(new Set<string>())
   const touchKeysRef = useRef(new Set<string>())
@@ -42,6 +47,27 @@ function App() {
   const [progress, setProgress] = useState(0)
   const [hearts, setHearts] = useState(MAX_HEARTS)
   const [phase, setPhase] = useState('introduction')
+
+  const changeAudio = (changes: Partial<AudioSettings>) => {
+    const next = { ...audioSettings, ...changes }
+    setAudioSettings(next)
+    audioRef.current.update(next)
+    if (next.music || next.effects) {
+      void audioRef.current.activate().then((ok) => {
+        setAudioAvailable(ok)
+        if (ok && screen === 'playing') audioRef.current.setPlaying(true)
+      })
+    }
+  }
+
+  useEffect(() => {
+    audioRef.current.setPlaying(screen === 'playing')
+  }, [screen])
+
+  useEffect(() => {
+    const audio = audioRef.current
+    return () => audio.dispose()
+  }, [])
 
   const clearTouch = useCallback(() => {
     touchKeysRef.current.clear()
@@ -91,6 +117,10 @@ function App() {
 
   const startGame = useCallback(() => {
     resetGame()
+    void audioRef.current.activate().then((ok) => {
+      setAudioAvailable(ok)
+      if (ok) audioRef.current.setPlaying(true)
+    })
     setScreen('playing')
     canvasRef.current?.focus()
   }, [resetGame])
@@ -100,6 +130,7 @@ function App() {
       const message = gameRef.current.feedback
       lastFeedbackRef.current = message
       setFeedback(message)
+      audioRef.current.cue('drop')
     }
   }, [])
 
@@ -110,9 +141,14 @@ function App() {
       keysRef.current.clear()
       clearTouch()
       setScreen('paused')
+      audioRef.current.cue('pause')
     } else if (screen === 'paused') {
       setPaused(game, false)
       setScreen('playing')
+      void audioRef.current.activate().then((ok) => {
+        setAudioAvailable(ok)
+        if (ok) audioRef.current.setPlaying(true)
+      })
       canvasRef.current?.focus()
     }
   }, [clearTouch, screen])
@@ -134,6 +170,7 @@ function App() {
     if (y < -0.25) keys.add('q')
     if (y > 0.25) keys.add('a')
     setJoystick({ x, y })
+    if (Math.abs(x) > 0.3 || Math.abs(y) > 0.3) audioRef.current.cue('move')
   }
 
   const endJoystick = (event: PointerEvent<HTMLDivElement>) => {
@@ -176,6 +213,12 @@ function App() {
       const keys = new Set([...keysRef.current, ...touchKeysRef.current])
       const events = updateGame(game, deltaSeconds, getInputState(keys))
       for (const event of events) {
+        if (event.type === 'delivery') audioRef.current.cue(event.grade === 'perfect' ? 'perfect' : 'delivery')
+        else if (event.type === 'miss') audioRef.current.cue('miss')
+        else if (event.type === 'hit') audioRef.current.cue('hit')
+        else if (event.type === 'cloud') audioRef.current.cue('cloud')
+        else if (event.type === 'level-complete') audioRef.current.cue('complete')
+        else if (event.type === 'game-over') audioRef.current.cue('gameover')
         if (event.type === 'delivery') {
           setScore(event.score)
           setDeliveries(event.deliveries)
@@ -258,6 +301,7 @@ function App() {
         handleDrop()
         return
       }
+      if (KEY_TO_DIRECTION[key] && !activeKeys.has(key)) audioRef.current.cue('move')
       activeKeys.add(key)
     }
 
@@ -289,6 +333,33 @@ function App() {
           Santa&apos;s Special Delivery
         </div>
         <span className="phase-label">PHASE 1 / LONDON</span>
+        <div className="audio-controls" role="group" aria-label="Game audio">
+          <button type="button" aria-pressed={!audioSettings.music && !audioSettings.effects}
+            onClick={() => {
+              const muted = audioSettings.music || audioSettings.effects
+              changeAudio({ music: !muted, effects: !muted })
+            }}>
+            {audioSettings.music || audioSettings.effects ? '♫ Sound on' : '♪ Muted'}
+          </button>
+          <label>
+            Volume
+            <input type="range" min="0" max="100" step="5"
+              aria-label="Game volume"
+              value={Math.round(audioSettings.volume * 100)}
+              onChange={(event) => changeAudio({ volume: Number(event.target.value) / 100 })} />
+          </label>
+          <label>
+            <input type="checkbox" checked={audioSettings.music}
+              onChange={(event) => changeAudio({ music: event.target.checked })} />
+            Music
+          </label>
+          <label>
+            <input type="checkbox" checked={audioSettings.effects}
+              onChange={(event) => changeAudio({ effects: event.target.checked })} />
+            Effects
+          </label>
+          {!audioAvailable && <span role="status">Audio unavailable in this browser</span>}
+        </div>
       </header>
 
       <section className={`game-panel game-panel--${screen}`}>

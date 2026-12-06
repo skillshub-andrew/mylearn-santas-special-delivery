@@ -1061,3 +1061,14 @@
     text-align: center;
   }
 }
+
+
+/* Audio controls are intentionally independent of gameplay canvas layout. */
+.brand-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.audio-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; font-family: Lexend, sans-serif; font-size: 12px; color: #fff; }
+.audio-controls button { color: #00006c; background: #87edd2; border: 2px solid transparent; border-radius: 999px; padding: 8px 13px; font: 600 12px Lexend, sans-serif; cursor: pointer; }
+.audio-controls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.audio-controls input[type="range"] { width: 90px; accent-color: #87edd2; }
+.audio-controls input[type="checkbox"] { accent-color: #87edd2; width: 16px; height: 16px; }
+.audio-controls :focus-visible { outline: 3px solid #87edd2; outline-offset: 3px; }
+@media (max-width: 760px) { .audio-controls { margin-left: 0; gap: 8px; } .audio-controls input[type="range"] { width: 68px; } }
