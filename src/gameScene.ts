@@ -15,6 +15,7 @@ import {
 import type { GameEffect, GameState, Hazard, Present } from './game.ts'
 import { BUILDING_VARIANTS } from './londonStreet.ts'
 import type { BuildingVariant } from './londonStreet.ts'
+import { illustratedAsset } from './illustratedAssets.ts'
 
 const COLORS = {
   deepBlue: '#00006c',
@@ -69,7 +70,9 @@ export function drawGameScene(
   reducedMotion = false,
 ): void {
   context.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT)
-  drawNightSky(context)
+  const backdrop = illustratedAsset('london-backdrop')
+  if (backdrop) context.drawImage(backdrop, 0, 0, GAME_WIDTH, GAME_HEIGHT)
+  else drawNightSky(context)
   context.save()
   const finalCrash = state.finalCrashSeconds > 0
   const crashRemaining = finalCrash
@@ -85,14 +88,16 @@ export function drawGameScene(
       Math.sin(state.elapsedSeconds * 63) * shake * 0.45,
     )
   }
-  drawStarsAndMoon(context, state.elapsedSeconds)
-  drawAurora(context, state.elapsedSeconds)
-  drawAtmosphericHaze(context, state.elapsedSeconds)
-  drawMountainLayer(context, state.scroll)
-  drawDistantCity(context, state.scroll)
-  drawBigBen(context, state.scroll)
-  drawTowerBridge(context, state.scroll)
-  drawLondonEye(context, state.scroll, state.elapsedSeconds, reducedMotion)
+  if (!backdrop) {
+    drawStarsAndMoon(context, state.elapsedSeconds)
+    drawAurora(context, state.elapsedSeconds)
+    drawAtmosphericHaze(context, state.elapsedSeconds)
+    drawMountainLayer(context, state.scroll)
+    drawDistantCity(context, state.scroll)
+    drawBigBen(context, state.scroll)
+    drawTowerBridge(context, state.scroll)
+    drawLondonEye(context, state.scroll, state.elapsedSeconds, reducedMotion)
+  }
   drawHazards(context, state.hazards, state.scroll, state.elapsedSeconds, reducedMotion)
   drawSnowbank(context, state.scroll)
   drawRouteMarkers(context, state.scroll, state.elapsedSeconds)
@@ -107,16 +112,7 @@ export function drawGameScene(
     drawPresent(context, present, state.elapsedSeconds, state.scroll)
   }
   drawMagicalTrail(context, state.player.x, state.player.y, state.elapsedSeconds, reducedMotion)
-  drawSanta(
-    context,
-    state.player.x,
-    state.player.y,
-    state.elapsedSeconds,
-    state.player.invulnerableSeconds,
-    state.player.crashSeconds,
-    state.finalCrashSeconds,
-    reducedMotion,
-  )
+  drawSantaIllustratedOrFallback(context, state, reducedMotion)
   context.restore()
 }
 
@@ -232,20 +228,42 @@ function drawHazards(
       context.fillRect(x - 37, y - 27, 74, 8)
       drawFallingSnow(context,x,y-25,70,hazard.roofImpactAt,time,reducedMotion)
     } else if (hazard.kind === 'tree') {
-      drawChristmasTree(context, x, y, hazard, reducedMotion)
+      const tree = illustratedAsset('snowy-tree')
+      if (tree) {
+        const scale = hazard.renderScale ?? 1
+        context.save()
+        context.translate(x, y)
+        context.scale(scale, scale)
+        const impact = hazard.treeImpact
+        if (impact && !reducedMotion) {
+          const elapsed = 1 - impact.remaining
+          context.rotate(impact.direction * 0.18 * Math.sin(elapsed * 16) * Math.exp(-elapsed * 4))
+        }
+        context.drawImage(tree, -43, -145, 86, 145)
+        context.restore()
+        if (impact) drawIllustratedTreeSnow(context, x, y, scale, impact, reducedMotion)
+      } else drawChristmasTree(context, x, y, hazard, reducedMotion)
     } else if (hazard.kind === 'chimney') {
       drawChimney(context, x, y, hazard.id, time)
     } else {
       const building = BUILDING_VARIANTS[hazard.buildingVariant ?? -1]
       if (building) {
-        drawDecorativeBuilding(
-          context,
-          x - building.width / 2,
-          building,
-          hazard.buildingSeed ?? hazard.id,
-          time,
-        )
-        drawFallingSnow(context,x,y-building.height-12,building.width,hazard.roofImpactAt,time,reducedMotion)
+        const sprites = ['london-house-gable','london-house-low','london-house-wide'] as const
+        const artwork = illustratedAsset(sprites[(hazard.buildingVariant ?? 0) % sprites.length])
+        if (artwork) {
+          context.drawImage(artwork, x - building.width / 2 - 8,
+            GROUND_Y - building.height - 35, building.width + 16, building.height + 35)
+        } else {
+          drawDecorativeBuilding(
+            context,
+            x - building.width / 2,
+            building,
+            hazard.buildingSeed ?? hazard.id,
+            time,
+          )
+        }
+        drawFallingSnow(context, x, y-building.height-12, building.width,
+          hazard.roofImpactAt, time, reducedMotion)
       }
     }
     context.restore()
@@ -1540,6 +1558,60 @@ function drawEffect(
       context.arc(puffX, puffY, 3 * alpha, 0, Math.PI * 2)
       context.fill()
     }
+  }
+  context.restore()
+}
+
+function drawSantaIllustratedOrFallback(context: CanvasRenderingContext2D,
+  state: GameState, reducedMotion: boolean): void {
+  const crash = state.player.crashSeconds > 0 || state.finalCrashSeconds > 0
+  const justDropped = state.feedback === 'Gift away!' && state.feedbackSeconds > 0
+  const asset = illustratedAsset(crash ? 'santa-crash' :
+    justDropped ? 'santa-delivering' :
+    state.player.velocityY < -25 ? 'santa-ascending' : 'santa-flying')
+  if (!asset) {
+    drawSanta(context, state.player.x, state.player.y, state.elapsedSeconds,
+      state.player.invulnerableSeconds, state.player.crashSeconds,
+      state.finalCrashSeconds, reducedMotion)
+    return
+  }
+  context.save()
+  context.translate(state.player.x,
+    state.player.y + (reducedMotion ? 0 : Math.sin(state.elapsedSeconds * 4.2) * 2))
+  if (!reducedMotion) {
+    const recoil = Math.min(1, state.player.crashSeconds / PLAYER_CRASH_DURATION)
+    context.rotate(crash ? -0.24 * recoil :
+      Math.max(-0.08, Math.min(0.08, state.player.velocityY / 1350)))
+  }
+  if (state.player.invulnerableSeconds > 0) {
+    context.strokeStyle = '#87edd2'
+    context.lineWidth = 2.2
+    context.shadowColor = '#87edd2'
+    context.shadowBlur = 13
+    context.beginPath()
+    context.ellipse(0, 13, 73, 45, 0, 0, Math.PI * 2)
+    context.stroke()
+  }
+  context.drawImage(asset, -76, -58, 152, 101)
+  context.restore()
+}
+
+function drawIllustratedTreeSnow(context: CanvasRenderingContext2D,
+  x: number, baseline: number, scale: number,
+  impact: { remaining: number; direction: number }, reducedMotion: boolean): void {
+  const elapsed = 1 - impact.remaining
+  context.save()
+  context.fillStyle = '#f5faff'
+  context.globalAlpha = Math.min(1, impact.remaining * 1.5)
+  for (let i = 0; i < 26; i += 1) {
+    const spread = (i % 11) - 5
+    const px = x + spread * (3 + elapsed * 8) +
+      (reducedMotion ? 0 : impact.direction * elapsed * 17)
+    const py = baseline - scale * (116 - (i % 7) * 13) +
+      (reducedMotion ? 0 : elapsed * elapsed * (90 + i * 12))
+    context.beginPath()
+    context.arc(px, py, i % 4 === 0 ? 4 : 2, 0, Math.PI * 2)
+    context.fill()
   }
   context.restore()
 }

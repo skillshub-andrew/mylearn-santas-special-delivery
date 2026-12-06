@@ -58,13 +58,33 @@ function App() {
     if (next.music || next.effects) {
       void audioRef.current.activate().then((ok) => {
         setAudioAvailable(ok)
-        if (ok && screen === 'playing') audioRef.current.setPlaying(true)
+        if (ok && (screen === 'playing' || screen === 'title')) audioRef.current.setPlaying(true)
       })
     }
   }
 
   useEffect(() => {
-    audioRef.current.setPlaying(screen === 'playing')
+    audioRef.current.setPlaying(screen === 'playing' || screen === 'title')
+  }, [screen])
+
+  useEffect(() => {
+    if (screen !== 'title') return
+    // Browsers block autoplay until the user interacts. Unblock the soundtrack
+    // on the first pointer/keyboard gesture without requiring Start Game.
+    const unlockAudio = () => {
+      void audioRef.current.activate().then((ok) => {
+        setAudioAvailable(ok)
+        if (ok) audioRef.current.setPlaying(true)
+      })
+      window.removeEventListener('pointerdown', unlockAudio)
+      window.removeEventListener('keydown', unlockAudio)
+    }
+    window.addEventListener('pointerdown', unlockAudio, { once: true })
+    window.addEventListener('keydown', unlockAudio, { once: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlockAudio)
+      window.removeEventListener('keydown', unlockAudio)
+    }
   }, [screen])
 
   useEffect(() => {
@@ -340,7 +360,7 @@ function App() {
           <span className="brand-spark" aria-hidden="true">
             ✦
           </span>
-          Santa&apos;s Special Delivery
+          The Gift of Learning
         </div>
         <span className="phase-label">PHASE 1 / LONDON</span>
         <div className="audio-controls" role="group" aria-label="Game audio">
@@ -475,7 +495,7 @@ function App() {
                     </button>
                   </div>
                 </div>
-                <div className="landing-bottom-caption">LONDON · BRISTOL · COALVILLE · EDINBURGH</div>
+                <div className="landing-bottom-caption">LONDON · BRISTOL · COALVILLE · EDINBURGH <span className="landing-audio-hint">· Click or tap to hear the music</span></div>
               </div>
               <dialog ref={howToDialogRef} className="landing-howto-dialog"
                 aria-labelledby="howto-heading"
@@ -538,6 +558,7 @@ function App() {
           {(screen === 'complete' || screen === 'gameover') && (
             <div className="completion-overlay">
               <div className="completion-card">
+                <div className={`completion-character ${screen === 'gameover' ? 'completion-character--crash' : ''}`} aria-hidden="true" />
                 <span className="completion-star" aria-hidden="true">
                   {screen === 'complete' ? '★' : '♥'}
                 </span>
@@ -618,9 +639,7 @@ function App() {
         <div className="rotate-message" role="status">ROTATE YOUR PHONE TO PLAY</div>
       </section>
 
-      <p className="prototype-note">
-        A standalone Phase 1 game prototype for The Gift of Learning.
-      </p>
+      <p className="prototype-note">The Gift of Learning · London</p>
     </main>
   )
 }

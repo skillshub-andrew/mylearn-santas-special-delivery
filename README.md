@@ -57,3 +57,33 @@ modal are implemented in HTML/CSS. The image is decorative and must remain text-
 The landing screen uses the image at the same 25:14 aspect ratio as the playfield.
 **Play game** continues into the unchanged London game; **How to play** opens a native
 accessible dialog with Escape and a close control. Audio and gameplay remain unchanged.
+
+## Illustrated London gameplay (asset pack)
+
+The game supports a complete illustrated gameplay layer with a London backdrop,
+four Santa animation poses, three snow-covered London building sprites and a
+snowy Christmas tree. These are **decorative assets**, not changes to hitboxes:
+physics, collisions, controls, scoring, HUD and the existing festive audio
+are unchanged. When an illustration is unavailable, its original Canvas
+drawing is retained as a fallback.
+
+**Asset installation:** download `gift-of-learning-game-art.zip` from the
+ChatGPT project conversation, put it in the root of this repository, and run:
+
+```sh
+unzip -o gift-of-learning-game-art.zip
+npm run build
+npm test
+npm run dev
+```
+
+The ZIP extracts exactly nine images under `public/game-art/`. After
+visually checking the Codespace preview, commit the nine image files.
+The TypeScript source is already committed separately, so don't overwrite it
+with old files.
+
+**Home-screen audio:** The original festive soundtrack now plays on the
+landing screen after the visitor's first tap, click or keypress (provided
+Music is enabled). Browsers usually block sound without a user gesture;
+the soundtrack cannot be guaranteed to play immediately when the page loads.
+Music, sound effects and volume remain independently controllable.
