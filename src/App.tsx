@@ -44,6 +44,7 @@ function App() {
   const [score, setScore] = useState(0)
   const [deliveries, setDeliveries] = useState(0)
   const [feedback, setFeedback] = useState('')
+  const [collisionLabel, setCollisionLabel] = useState('')
   const [progress, setProgress] = useState(0)
   const [hearts, setHearts] = useState(MAX_HEARTS)
   const [phase, setPhase] = useState('introduction')
@@ -110,6 +111,7 @@ function App() {
     setScore(0)
     setDeliveries(0)
     setFeedback('')
+    setCollisionLabel('')
     setProgress(0)
     setHearts(MAX_HEARTS)
     setPhase('introduction')
@@ -217,7 +219,11 @@ function App() {
       for (const event of events) {
         if (event.type === 'delivery') audioRef.current.cue(event.grade === 'perfect' ? 'perfect' : event.grade === 'assisted' ? 'assisted' : 'delivery')
         else if (event.type === 'miss') audioRef.current.cue('miss')
-        else if (event.type === 'hit') audioRef.current.cue(event.hazard)
+        else if (event.type === 'hit') {
+          audioRef.current.cue(event.hazard)
+          const labels: Record<string, string> = { bird: 'BIRD STRIKE', tree: 'TREE COLLISION', building: 'BUILDING COLLISION', rooftop: 'ROOFTOP IMPACT', chimney: 'CHIMNEY COLLISION' }
+          setCollisionLabel(labels[event.hazard] ?? 'SLEIGH COLLISION')
+        }
         else if (event.type === 'cloud') audioRef.current.cue('cloud')
         else if (event.type === 'level-complete') audioRef.current.cue('complete')
         else if (event.type === 'game-over') audioRef.current.cue('gameover')
@@ -490,6 +496,7 @@ function App() {
 
           {screen === 'playing' && feedback && (
             <div
+              key={`${feedback}-${collisionLabel}`}
               className={`delivery-feedback ${
                 feedback.startsWith('MISSED')
                   ? 'delivery-feedback--miss'
@@ -502,7 +509,8 @@ function App() {
               role="status"
               aria-live="polite"
             >
-              {feedback}
+              <span className="feedback-symbol" aria-hidden="true">{feedback.startsWith('SLEIGH TROUBLE') ? '!' : feedback.startsWith('MISSED') ? '↘' : feedback.startsWith('Snow cloud') ? '❄' : '★'}</span>
+              <span>{feedback.startsWith('SLEIGH TROUBLE') ? `${collisionLabel || 'SLEIGH COLLISION'} — WATCH OUT!` : feedback}</span>
             </div>
           )}
 

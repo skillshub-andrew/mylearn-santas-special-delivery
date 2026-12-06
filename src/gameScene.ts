@@ -79,7 +79,7 @@ export function drawGameScene(
     ? FINAL_CRASH_SECONDS
     : PLAYER_CRASH_DURATION
   if (!reducedMotion && crashRemaining > 0) {
-    const shake = 2.5 * (crashRemaining / crashDuration)
+    const shake = 6 * (crashRemaining / crashDuration)
     context.translate(
       Math.sin(state.elapsedSeconds * 48) * shake,
       Math.sin(state.elapsedSeconds * 63) * shake * 0.45,
@@ -226,7 +226,8 @@ function drawHazards(
       context.fillRect(x - 21, y - 3, 11, 16)
       context.fillRect(x + 9, y - 3, 11, 16)
       context.fillStyle = '#e6f0ff'
-      context.fillRect(x - 34, y - 25, 68, 4)
+      context.fillRect(x - 37, y - 27, 74, 8)
+      drawFallingSnow(context,x,y-25,70,hazard.roofImpactAt,time,reducedMotion)
     } else if (hazard.kind === 'tree') {
       drawChristmasTree(context, x, y, hazard, reducedMotion)
     } else if (hazard.kind === 'chimney') {
@@ -241,6 +242,7 @@ function drawHazards(
           hazard.buildingSeed ?? hazard.id,
           time,
         )
+        drawFallingSnow(context,x,y-building.height-12,building.width,hazard.roofImpactAt,time,reducedMotion)
       }
     }
     context.restore()
@@ -287,8 +289,8 @@ function drawChristmasTree(
     context.moveTo(0, treeBase + tier.tip + 3)
     context.lineTo(-tier.halfWidth + 3, treeBase + tier.base - 2)
     context.stroke()
-    context.strokeStyle = '#e5f4ff'
-    context.lineWidth = 3
+    context.strokeStyle = '#f5fbff'
+    context.lineWidth = 6
     context.lineCap = 'round'
     context.beginPath()
     context.moveTo(-tier.halfWidth + 4, treeBase + tier.base - 4)
@@ -313,13 +315,13 @@ function drawChristmasTree(
   if (impact) {
     context.save()
     context.fillStyle = '#f5f5f0'
-    context.globalAlpha = impact.remaining
-    for (let particle = 0; particle < 9; particle += 1) {
-      const spread = particle - 4
-      const particleX = x + spread * 4 + (reducedMotion ? 0 : impact.direction * elapsed * (10 + particle * 2))
-      const particleY = baseline - scale * (105 - particle * 6) + (reducedMotion ? 0 : elapsed * elapsed * 120)
+    context.globalAlpha = Math.min(1, impact.remaining * 1.7)
+    for (let particle = 0; particle < 28; particle += 1) {
+      const spread = (particle % 11) - 5
+      const particleX = x + spread * (4 + elapsed * 9) + (reducedMotion ? 0 : impact.direction * elapsed * 17)
+      const particleY = baseline - scale * (116 - (particle % 7) * 13) + (reducedMotion ? 0 : elapsed * elapsed * (95 + particle * 11))
       context.beginPath()
-      context.arc(particleX, particleY, particle % 3 === 0 ? 4 : 1.8, 0, Math.PI * 2)
+      context.arc(particleX, particleY, particle % 4 === 0 ? 4.5 : 2.2, 0, Math.PI * 2)
       context.fill()
     }
     context.restore()
@@ -559,6 +561,26 @@ function drawDistantCity(
   }
 }
 
+function drawFallingSnow(context: CanvasRenderingContext2D, x: number, roofY: number,
+  width: number, impactAt: number | undefined, time: number, reducedMotion: boolean): void {
+  if (impactAt === undefined) return
+  const age = time - impactAt
+  if (age < 0 || age > 1.25) return
+  context.save()
+  context.fillStyle = '#f3faff'
+  context.globalAlpha = Math.min(1, (1.25 - age) * 1.25)
+  for (let i = 0; i < 34; i += 1) {
+    const spread = ((i * 37) % 101) / 100 - 0.5
+    const speed = 65 + (i % 9) * 18
+    const px = x + spread * width * (0.75 + age * 0.6)
+    const py = roofY - 5 + (reducedMotion ? 0 : age * age * speed)
+    context.beginPath()
+    context.arc(px, py, i % 6 === 0 ? 4.3 : 2.4, 0, Math.PI * 2)
+    context.fill()
+  }
+  context.restore()
+}
+
 function drawDecorativeBuilding(
   context: CanvasRenderingContext2D,
   x: number,
@@ -746,8 +768,10 @@ function drawRoofSnowcap(
   const width = building.width
   const center = x + width / 2
   context.save()
-  context.strokeStyle = '#e6f0ff'
-  context.lineWidth = 3
+  context.strokeStyle = '#f6fbff'
+  context.lineWidth = 7
+  context.shadowColor = '#ffffff'
+  context.shadowBlur = 5
   context.lineCap = 'round'
   context.beginPath()
 
@@ -1448,6 +1472,7 @@ function drawSanta(
 
   context.save()
   context.translate(x + knockback, y + bob + crashWobble)
+  if (crashRemaining > 0 && !reducedMotion) context.translate(-5 * (1 - crashProgress), Math.sin(crashProgress * 35) * 3)
   context.rotate(Math.sin(time * 1.1) * 0.018 + crashTilt)
   context.scale(PLAYER_RENDER_SCALE, PLAYER_RENDER_SCALE)
   if (invulnerableSeconds > 0) {
@@ -1539,9 +1564,23 @@ function drawSanta(
   context.restore()
 
   drawSantaBody(context)
-  drawSantaFace(context)
-  drawSantaWave(context, wave)
+  drawSantaFace(context, crashRemaining > 0)
+  drawSantaWave(context, crashRemaining > 0 ? 15 : wave)
   drawHarness(context)
+  if (crashRemaining > 0) {
+    context.save()
+    context.strokeStyle = '#fef3cc'
+    context.lineWidth = 3
+    context.globalAlpha = (1 - crashProgress) * 0.9
+    for (let i = 0; i < 5; i += 1) {
+      const angle = (i - 2) * 0.5
+      context.beginPath()
+      context.moveTo(67, 24)
+      context.lineTo(67 + Math.cos(angle) * (18 + crashProgress * 20), 24 + Math.sin(angle) * (18 + crashProgress * 20))
+      context.stroke()
+    }
+    context.restore()
+  }
 
   context.restore()
 }
@@ -1637,7 +1676,7 @@ function drawSantaBody(context: CanvasRenderingContext2D): void {
   context.fillRect(17, 29, 4, 7)
 }
 
-function drawSantaFace(context: CanvasRenderingContext2D): void {
+function drawSantaFace(context: CanvasRenderingContext2D, worried = false): void {
   context.fillStyle = '#f2c99a'
   context.beginPath()
   context.arc(12, -23, 19, 0, Math.PI * 2)
@@ -1665,14 +1704,26 @@ function drawSantaFace(context: CanvasRenderingContext2D): void {
   context.stroke()
   context.fillStyle = '#18204d'
   context.beginPath()
-  context.arc(7, -26, 2, 0, Math.PI * 2)
-  context.arc(18, -26, 2, 0, Math.PI * 2)
+  context.arc(7, -26, worried ? 2.7 : 2, 0, Math.PI * 2)
+  context.arc(18, -26, worried ? 2.7 : 2, 0, Math.PI * 2)
   context.fill()
   context.strokeStyle = '#9b3544'
   context.lineWidth = 1.7
   context.beginPath()
-  context.arc(12, -19, 5, 0.2, 1.35)
-  context.stroke()
+  if (worried) {
+    context.moveTo(2, -37)
+    context.lineTo(9, -34)
+    context.moveTo(15, -34)
+    context.lineTo(23, -37)
+    context.stroke()
+    context.beginPath()
+    context.ellipse(13, -18, 3.7, 5.1, 0, 0, Math.PI * 2)
+    context.fillStyle = '#9b3544'
+    context.fill()
+  } else {
+    context.arc(12, -19, 5, 0.2, 1.35)
+    context.stroke()
+  }
 
   context.fillStyle = '#d12842'
   context.beginPath()

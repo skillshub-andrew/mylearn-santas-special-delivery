@@ -95,6 +95,7 @@ export interface Hazard {
   touching?: boolean
   bird?: BirdState
   treeImpact?: { remaining: number; direction: number }
+  roofImpactAt?: number
 }
 
 export type BirdState =
@@ -690,6 +691,14 @@ function updateHazards(
       hazard.triggered = true
     }
 
+    if (newContact && (hazard.kind === 'building' || hazard.kind === 'rooftop' || hazard.kind === 'chimney')) {
+      hazard.roofImpactAt = state.elapsedSeconds
+      if (hazard.kind === 'chimney' && hazard.parentBuildingSeed !== undefined) {
+        const parent = state.hazards.find((other) =>
+          other.kind === 'building' && other.buildingSeed === hazard.parentBuildingSeed)
+        if (parent) parent.roofImpactAt = state.elapsedSeconds
+      }
+    }
     if (newContact && state.player.invulnerableSeconds <= 0) {
       if (hazard.kind === 'tree') {
         hazard.treeImpact = {
